@@ -1,0 +1,104 @@
+{
+  "epic": "epic-2",
+  "title": "One task, one winner",
+  "outcome": "When several agents go for the same task at the same moment, exactly one gets it and the others are told it's taken.",
+  "status": "met",
+  "closed_on": "2026-12-28",
+  "replaces": "epic-1",
+  "code": {
+    "branch": "claude/project-thread-lvg07t",
+    "commit": "fbe338d42c0f0045c5a27507d0d9fafe03d5feb8",
+    "note": "The race program for GitHub stays on that branch. The claim command, its tests and the counting code are the same here."
+  },
+  "finish_line": [
+    {
+      "race": 1,
+      "result": "passed",
+      "run": "https://github.com/randomparity/warpurse-scratch/actions/runs/52385189717"
+    },
+    {
+      "race": 2,
+      "result": "passed",
+      "run": "https://github.com/randomparity/warpurse-scratch/actions/runs/52385762794"
+    },
+    {
+      "race": 3,
+      "result": "passed",
+      "run": "https://github.com/randomparity/warpurse-scratch/actions/runs/52386329121"
+    }
+  ],
+  "earlier_race": {
+    "after": "task 1",
+    "commit": "a8037915a7e2217577072ae416f86bf8f3e42113",
+    "result": "passed",
+    "run": "https://github.com/randomparity/warpurse-scratch/actions/runs/52381069356"
+  },
+  "tries": [
+    {
+      "task": 1,
+      "test": "approved on the first try",
+      "change": "approved on the second try. The first could wipe files outside the clone it was given"
+    },
+    {
+      "task": 2,
+      "test": "approved on the first try",
+      "change": "approved on the first try"
+    }
+  ],
+  "limits": [
+    "A claim sets no money aside and never ends, so this isn't ready for a real project",
+    "The races ran on GitHub's own machines and a scratch repo"
+  ],
+  "known_bugs": [
+    {
+      "id": "bug-1",
+      "in": "warpurse/__main__.py",
+      "what": "A git that's killed while it holds .git/index.lock leaves the lock behind, so the command gives up after 90 seconds. Nothing is claimed twice"
+    },
+    {
+      "id": "bug-2",
+      "in": "warpurse/__main__.py",
+      "what": "What a stopped git had already printed is dropped instead of going to stderr"
+    },
+    {
+      "id": "bug-3",
+      "in": "warpurse/__main__.py",
+      "what": "If the folder's .git points at another project's real .git, the claim moves that project's branch. Its files stay, but unpushed commits are left only in the reflog and staged changes are unstaged"
+    },
+    {
+      "id": "bug-4",
+      "in": "warpurse/__main__.py",
+      "what": "A broken clone ends in gave up, though nothing was pushed"
+    },
+    {
+      "id": "bug-5",
+      "in": "warpurse/__main__.py",
+      "what": "A sparse clone can answer no such task for a task that exists"
+    },
+    {
+      "id": "bug-6",
+      "in": "proof/count.py",
+      "what": "On GitHub, a file added outside the toy project isn't flagged. The test on one machine does flag it"
+    },
+    {
+      "id": "bug-7",
+      "in": "proof/count.py",
+      "what": "A claim record without the time passes"
+    },
+    {
+      "id": "bug-8",
+      "in": "tests/test_claim_lost_reply.py",
+      "what": "When a wrong version pushes again without looking, one case fails with a misleading message"
+    },
+    {
+      "id": "bug-9",
+      "in": "tests/test_claim_lost_reply.py",
+      "what": "No test has the push itself hang. A judge tried it by hand, and it was handled"
+    },
+    {
+      "id": "bug-10",
+      "in": "proof/checks.py on the epic's branch",
+      "what": "The printed record lists leave out the claimed neighbour in the second toy project. The commit list shows it"
+    }
+  ]
+}
