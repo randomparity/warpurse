@@ -176,7 +176,7 @@ def lead(m):
         for path, text in found.items():
             say("%s %s" % (path, text))
     say("=== every commit on the records' main, from before the race (%s) to after it (%s) ===" % (before, after))
-    say(git("log", "-c", "--no-renames", "--reverse", "--name-status", "--format=%n%H %cI %s", before + ".." + after))
+    say(git("log", "-c", "--no-renames", "--reverse", "--name-status", "--format=%n%H %P %cI %s", before + ".." + after))
     return verdict(rows, *count.count(rows, start, task, *files, count.history(git, before, after)))
 
 

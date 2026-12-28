@@ -70,7 +70,7 @@ class Program(unittest.TestCase):
         text = self.printed.getvalue()
         for shown in (r"machine-8: started the command at \S+Z \(\d+\.\d+\), 0\.\d+ seconds after the shared start",
                       r"\nA\tr5-1-c1/e1/t1/claimed-abcdefabcdef\.json", r"version under test: \w{40}\n",
-                      r'\nr5-1-c1/e1/t10/claimed-0123456789ab.json \{"at"', r"\n\w{40} \S+ claim\n"):
+                      r'\nr5-1-c1/e1/t10/claimed-0123456789ab.json \{"at"', r"\n\w{40} \w{40} \S+ claim\n"):
             self.assertRegex(text, shown)
         self.assertIn("[None, None] https://github.com/", text)
         self.assertNotRegex(text, "c2Vj|the-token|me:word")
