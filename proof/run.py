@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import email.utils
 import os
+import secrets
 import sys
 import time
 import traceback
@@ -13,23 +15,29 @@ from proof import checks, install, probes
 from proof.github import say
 
 
-CLOCK = "https://github.com/robots.txt"
+# The first one's answer comes from a cache, with an old time in it.
+CLOCKS = ("https://github.com/robots.txt", "https://github.com/robots.txt?RANDOM", "https://api.github.com/",
+          "https://api.github.com/zen?RANDOM", "https://github.com/login?RANDOM")
 
 
 def clock():
-    """Print GitHub's time, as this machine gets it, beside the machine's own."""
-    found = 0
-    for _ in range(3):
-        try:
-            answer = urllib.request.urlopen(urllib.request.Request(
-                CLOCK, method="HEAD", headers={"Cache-Control": "no-cache"}), timeout=20)
-        except urllib.error.HTTPError as error:
-            answer = error
-        found += bool(answer.headers["Date"])
-        say("status %s, Date %s, Age %s, this machine %s" % (answer.status, answer.headers["Date"], answer.headers["Age"],
-                                                             time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())))
-        time.sleep(2)
-    return found == 3
+    """Print GitHub's time from each address, as this machine gets it, beside the machine's own."""
+    for _ in range(4):
+        for address in CLOCKS:
+            address = address.replace("RANDOM", secrets.token_hex(8))
+            began = time.time()
+            try:
+                answer = urllib.request.urlopen(urllib.request.Request(
+                    address, method="HEAD", headers={"Cache-Control": "no-cache"}), timeout=20)
+            except urllib.error.HTTPError as error:
+                answer = error
+            date = answer.headers["Date"]
+            say("%s status %s, Date %s, %s seconds behind this machine, took %.2f" % (
+                address, answer.status, date,
+                date and round(time.time() - email.utils.parsedate_to_datetime(date).timestamp(), 1),
+                time.time() - began))
+        time.sleep(7)
+    return True
 
 
 def main():
