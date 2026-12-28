@@ -1,7 +1,9 @@
 """A refusal counts only when GitHub's rule gave it and main stayed put."""
 
 import unittest
+from unittest import mock
 
+from proof import outside
 from proof.outside import refused_by_github
 from proof.probes import refused_by_rule
 
@@ -37,6 +39,16 @@ class RefusedByGitHub(unittest.TestCase):
                                            "through this proxy. (HTTP 403)"))
         self.assertFalse(refused_by_github("dial tcp: no such host"))
         self.assertFalse(refused_by_github(""))
+
+    def test_the_claims_repo_counts_as_shut_only_on_githubs_word(self):
+        for answer, shut in (((None, "gh: Not Found (HTTP 404)"), True),
+                             ((None, "dial tcp: no such host"), False),
+                             ((None, "gh: API rate limit exceeded (HTTP 403)"), False),
+                             ((None, "GitHub access to this repository is not enabled for this session. (HTTP 403)"), False),
+                             (({"full_name": "x/y-claims"}, ""), False)):
+            with self.subTest(answer), mock.patch.object(outside, "gh", return_value=answer), \
+                    mock.patch("builtins.print"):
+                self.assertEqual(outside.claims_are_shut("x/y"), shut)
 
 
 if __name__ == "__main__":
