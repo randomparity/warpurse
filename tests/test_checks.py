@@ -1,13 +1,13 @@
-"""The proof program itself: its commands, its races, its last block, and a whole run on local repos."""
+"""The proof program itself: its commands, its races, and its last block. tests/test_stand_in.py has the whole runs."""
 
 import contextlib
 import io
+import json
 import pathlib
 import re
 import tempfile
 import time
 import unittest
-from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 from proof import checks, github, run
@@ -41,10 +41,6 @@ class Local(unittest.TestCase):
         patch = mock.patch.object(checks, "ROOT", package.parent)
         patch.start()
         self.addCleanup(patch.stop)
-
-    def machines(self, mode):
-        with ThreadPoolExecutor(13) as pool:
-            return list(pool.map(lambda n: checks.main(n, mode), range(13)))
 
 
 class Commands(Local):
@@ -142,18 +138,38 @@ class LastBlock(Local):
 
 
 class WholeRun(Local):
-    def test_with_nothing_built_every_check_is_missing(self):
+    def test_the_checks_set_aside_still_run_when_asked(self):
         self.start()
-        with mock.patch.object(checks, "ROOT", self.folder):  # stays true once the commands exist
-            self.assertEqual(self.machines("checks"), [False] + [True] * 12)
-        text = self.printed.getvalue()  # long, so it's kept out of the failure messages
-        block = text.split("=== result ===\n")[1]
-        self.assertEqual(re.findall(r"check (\d): (\w+)", block), [(str(n), "MISSING") for n in range(1, 9)])
-        self.assertEqual(text.count("No module named warpurse"), 8 + 4 * 12 + 6)
-        for shown in (r"A\tr5-1-c2-epic-usd/e1/epic\.json", "version under test: " + self.hub.version,
-                      r'r5-1-c1/limits\.json \{"usd": 1000, "minutes": 1000, "silent_seconds": 3600\}',
-                      r"every move of main.*\n\S+Z \w{40} -> \w{40}\n  no tests ran on it"):
-            self.assertTrue(re.search(shown, text), "not printed: " + shown)
+        self.assertEqual([list(checks.MODES["check-%d" % n]) for n in range(4, 9)], [[n] for n in range(4, 9)])
+        with mock.patch.object(checks, "ROOT", self.folder), mock.patch.dict(checks.MODES, aside=range(4, 9)):
+            self.assertFalse(checks.main(0, "aside"))
+        self.assertEqual(re.findall(r"check (\d): (\w+)", self.printed.getvalue().split("=== result ===\n")[1]),
+                         [(str(n), "MISSING") for n in range(4, 9)])
+
+    def test_every_check_shows_its_evidence_with_the_records_changed_after_they_were_added(self):
+        self.start()
+        m = checks.Machine(self.folder / "m", 0, "check-1")
+        for name in ("edited", "deleted", "renamed", "merged", "kept"):
+            m.add({"r5-1-c1/e1/%s.json" % name: {"name": name, "number": 1}})
+        m.add({"r5-1-c2-epic-usd/edited.json": {}})
+        git = m.records
+        for name in ("r5-1-c1/e1/edited.json", "r5-1-c2-epic-usd/edited.json"):
+            git.commit(name, "{\"other\": 1}", "a change")
+        git.must("rm", "-q", "r5-1-c1/e1/deleted.json")
+        git.must("mv", "r5-1-c1/e1/renamed.json", "r5-1-c1/e1/new.json")
+        git.must("commit", "-q", "-m", "a deletion and a new name")
+        git.must("checkout", "-q", "-b", "side", "HEAD~1")
+        git.commit("r5-1-c1/e1/side.json", "{}", "a side branch")
+        git.must("merge", "-q", "--no-commit", "main")
+        git.commit("r5-1-c1/e1/merged.json", "{\"other\": 1}", "a merge that changes a record on the way")
+        git.must("push", "-q", "origin", "HEAD:main")
+        with mock.patch.dict(checks.CHECKS, {1: lambda m: {"rows": {}, "records": {}}}):
+            word, reasons = checks.judge(m, 1)
+        changed = ["r5-1-c1/e1/%s.json" % name for name in ("deleted", "edited", "merged", "new")]
+        shown = [line for line in self.printed.getvalue().splitlines() if line.startswith("evidence: ")]
+        self.assertEqual(json.loads(shown[0][10:]), {"rows": {}, "records": {}, "changed": changed})
+        self.assertEqual((word, [r for r in reasons if "was changed after" in r]),
+                         ("FAIL", [name + " was changed after it was added" for name in changed]))
 
     def test_a_mode_leaves_the_machines_it_doesnt_need_alone(self):
         self.start()

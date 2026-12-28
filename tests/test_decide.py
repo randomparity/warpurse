@@ -4,7 +4,7 @@ import copy
 import json
 import unittest
 
-from proof.decide import DECIDE, answer, missing, turned_away
+from proof.decide import answer, decide, missing, turned_away
 
 AT = "2026-12-28T17:%02d:00Z"
 LATE = "To github.com:x/y.git\n ! [rejected]        HEAD -> main (fetch first)\nerror: failed to push\n"
@@ -20,23 +20,28 @@ def refused(word, err=""):
     return row(3, err, refused=word)
 
 
-def race(machines, winners, word):
+def race(machines, winners, word, past=()):
     rows = {str(n): row(claim="w%d" % n) if n <= winners else refused(word, LATE if n == machines else "")
             for n in range(1, machines + 1)}
     if not winners:
         rows[str(machines)]["err"] = ""
-    return {"rows": rows, "records": {"e1/t%d/claimed-w%d.json" % (n, n): {"usd": 10, "try": 1}
-                                      for n in range(1, winners + 1)}}
+    tokens = ["w%d" % n for n in range(1, winners + 1)] + list(past)
+    return {"rows": rows, "records": {"e1/t%d/claimed-%s.json" % (n, token): {"usd": 10, "try": 1}
+                                      for n, token in enumerate(tokens, 1)}}
 
 
 def silence():
-    return {"silent": 120, "dead": "d", "alive": "a", "beats": [row(), row()],
-            "waiting": [refused("taken"), row(claim="n")], "late_finish": refused("ended"),
-            "before": {"x.json": 1}, "after": {"x.json": 1}, "thief": refused("taken"), "third": refused("tries"),
+    return {"silent": 120, "dead": "d", "alive": "a", "sign": row(), "beats": [row(), row()],
+            "early": refused("taken"), "waiting": [refused("taken"), row(claim="n")],
+            "late_beat": refused("ended"), "late_finish": refused("ended"), "before": {"x.json": 1},
+            "after": {"x.json": 1, "p/e1/t2/beat-a-2.json": 1}, "thief": refused("taken"), "third": refused("tries"),
             "records": {"e1/t1/claimed-d.json": {"at": AT % 0, "usd": 10, "try": 1},
                         "e1/t2/claimed-a.json": {"at": AT % 0, "usd": 10, "try": 1},
-                        "e1/t1/ended-d.json": {"at": AT % 2, "usd": 10, "why": "silent"},
-                        "e1/t1/claimed-n.json": {"at": AT % 2, "usd": 10, "try": 2}}}
+                        "e1/t1/beat-d-1.json": {"at": AT % 1}, "e1/t2/beat-a-1.json": {"at": AT % 1},
+                        "e1/t1/ended-d.json": {"at": AT % 3, "usd": 10, "why": "silent"},
+                        "e1/t1/claimed-n.json": {"at": AT % 3, "usd": 10, "try": 2},
+                        "e1/t2/beat-a-2.json": {"at": AT % 4},
+                        "e1/t1/ended-n.json": {"at": AT % 5, "usd": 10, "why": "silent"}}}
 
 
 def batch(*names, back=(), **more):
@@ -85,7 +90,8 @@ def deaths():
 
 
 GOOD = {1: race(8, 1, "taken"),
-        2: {"epic-usd": race(12, 5, "money"), "project-usd": race(12, 5, "money"),
+        2: {"epic-usd": race(12, 5, "money", ("past1", "past2")),
+            "project-usd": race(12, 5, "money", ("past1", "past2")),
             "epic-minutes": race(12, 0, "minutes"), "project-minutes": race(12, 0, "minutes")},
         3: silence(), 4: batch("a", "b", "c", "d", "e"), 5: moved(), 6: second_try(), 7: outsiders(), 8: deaths()}
 
@@ -98,20 +104,32 @@ SPOILED = [
     (1, "the records say", ("records", "e1/t1/claimed-w9.json"), {"usd": 10}),
     (1, "6 machines were told taken", ("rows", "3"), refused("busy")),
     (1, "never collided", ("rows", "8", "err"), "ssh: connect to host github.com: timed out"),
+    (1, "set aside 0 dollars", ("records", "e1/t1/claimed-w1.json", "usd"), 0),
     (1, "late", ("rows", "3"), {"problem": "machine 3 came 2 seconds late"}),
     (1, "broke", ("rows", "3", "code"), 1),
     (2, "epic-usd: 4 machines got a claim", ("epic-usd", "rows", "1"), refused("money")),
     (2, "project-usd: 6 machines got a claim", ("project-usd", "rows", "6"), row(claim="w6")),
     (2, "project-usd: 6 machines were told money", ("project-usd", "rows", "6"), refused("minutes")),
-    (2, "epic-usd: the claims hold 51", ("epic-usd", "records", "e1/t1/claimed-w1.json", "usd"), 11),
+    (2, "epic-usd: claim w1 set aside 11", ("epic-usd", "records", "e1/t1/claimed-w1.json", "usd"), 11),
+    (2, "project-usd: claim w1 set aside 0", ("project-usd", "records", "e1/t1/claimed-w1.json", "usd"), 0),
+    (2, "epic-usd: the machines hold", ("epic-usd", "records", "e1/t6/claimed-past1.json"), GONE),
+    (2, "epic-minutes: there was no such race", ("epic-minutes",), GONE),
     (2, "epic-usd: no push", ("epic-usd", "rows", "12", "err"), ""),
     (2, "project-usd: no push", ("project-usd", "rows", "12", "err"), ""),
     (2, "epic-minutes: 1 machines got", ("epic-minutes", "rows", "1"), row(claim="w1")),
     (2, "project-minutes: 11 machines were told minutes", ("project-minutes", "rows", "1"), refused("money")),
     (2, "project-minutes: the machines hold", ("project-minutes", "records", "e1/t1/claimed-w1.json"), {"usd": 10}),
-    (3, "wasn't ended", ("records", "e1/t1/ended-d.json"), GONE),
-    (3, "charged 4", ("records", "e1/t1/ended-d.json", "usd"), 4),
-    (3, "ended early", ("records", "e1/t1/ended-d.json", "at"), AT % 1),
+    (3, "the silent run's claim wasn't ended", ("records", "e1/t1/ended-d.json"), GONE),
+    (3, "the silent run was charged 4", ("records", "e1/t1/ended-d.json", "usd"), 4),
+    (3, "the silent run's claim was ended early", ("records", "e1/t1/ended-d.json", "at"), AT % 2),
+    (3, "0 beats of the silent run", ("records", "e1/t1/beat-d-1.json"), GONE),
+    (3, "a beat", ("sign",), refused("ended")),
+    (3, "before the limit", ("early",), row(claim="m")),
+    (3, "second silent run's claim wasn't ended", ("records", "e1/t1/ended-n.json"), GONE),
+    (3, "second silent run was charged 0", ("records", "e1/t1/ended-n.json", "usd"), 0),
+    (3, "second silent run's claim was ended early", ("records", "e1/t1/ended-n.json", "at"), AT % 4),
+    (3, "stopped beating", ("records", "e1/t2/beat-a-2.json"), GONE),
+    (3, "dead run's beat should", ("late_beat",), row()),
     (3, "one should get the task", ("waiting", 0), row(claim="m")),
     (3, "one should get the task", ("waiting", 1), refused("taken")),
     (3, "one should get the task", ("waiting", 0), refused("busy")),
@@ -172,11 +190,13 @@ SPOILED = [
     (8, stage + ": a has 2 merged", (stage, "records", "e2/a/merged-a.json"), {"commit": "c-a"}),
     (8, stage + ": main moved to m before", (stage, "runs", 0, "finished"), AT % 4),
     (8, stage + ": main moved to z before", (stage, "moves", 1), {"after": "z", "at": AT % 5}))
-] + [
+] + [(number, "x.json was changed", ("changed", 0), "p/x.json") for number in GOOD] + [
     (8, "bad has the wrong", ("between-halves", "records", "e1/bad/returned-bad.json"), GONE),
     (8, "bad has the wrong", ("between-halves", "records", "e2/bad/returned-bad.json"), {"why": "failed"}),
 ]
 GOOD[4]["merged_pulls"] = [0, 1, 2, 3, 4]
+for good in GOOD.values():
+    good["changed"] = []
 
 
 def spoil(evidence, where, value):
@@ -197,12 +217,12 @@ class Decisions(unittest.TestCase):
     def test_good_evidence_gives_no_problem(self):
         for number, evidence in GOOD.items():
             with self.subTest(number):
-                self.assertEqual(DECIDE[number](evidence), [])
+                self.assertEqual(decide(number, evidence), [])
 
     def test_every_spoiled_fact_gives_its_problem(self):
         for number, words, where, value in SPOILED:
             with self.subTest(check=number, words=words, where=where):
-                problems = DECIDE[number](spoil(GOOD[number], where, value))
+                problems = decide(number, spoil(GOOD[number], where, value))
                 self.assertTrue([p for p in problems if words in p], problems)
 
 
@@ -210,7 +230,9 @@ class TurnedAway(unittest.TestCase):
     def test_only_an_out_of_date_push_counts(self):
         line = " ! [%s] HEAD -> main (%s)\n"
         for text in (LATE, line % ("rejected", "non-fast-forward"), "!\tHEAD:refs/heads/main\t[rejected] (fetch first)",
-                     line % ("remote rejected", "cannot lock ref 'refs/heads/main': is at a but expected b")):
+                     line % ("remote rejected", "cannot lock ref 'refs/heads/main': is at a but expected b"),
+                     line % ("rejected", "stale info"), line % ("remote rejected", "failed to update ref"),
+                     line % ("remote rejected", "incorrect old value provided")):
             self.assertTrue(turned_away(text), text)
         for text in ("", RULE + line % ("remote rejected", "push declined due to repository rule violations"),
                      "fatal: Could not read from remote repository.", "I will fetch first",
