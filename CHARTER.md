@@ -26,7 +26,7 @@ An epic ends when it’s met, missed or dropped, and its open tasks close with i
 2. A judge settles the list of wrong versions that each test must catch, and checks that the task serves the finish line. Code checks that it fits the budget.
 3. An epic that replaces a missed one names it. The planner reads the missed epic’s report and result file, and the plan marks every leftover as reuse, redo or drop. The judge checks those marks before the owner sees the plan.
 4. The owner approves the plan once.
-5. Work found later joins without the owner if it passes the same checks. Anything else is closed with the reason and saved as an idea for a later epic.
+5. Work found later joins without the owner if it passes the same checks. A lesson from a failure can join too, without a test or a link to the finish line, if it fits the budget and the judge accepts its proof. Anything else is closed with the reason and saved as an idea for a later epic.
 6. An agent claims a task and sets its amount aside in one step, so two agents can’t hold the same task or spend the same money.
 
 The owner can overrule a refusal by changing the epic or the constitution, so every exception is on record.
@@ -61,7 +61,7 @@ Every bug is filed when it’s found. Without a failing test, it’s only suspec
 
 ## Where the records live
 
-The project’s repo shows its purpose, finish lines, specs, tests, pull requests and the judge’s reasons. It also keeps each missed epic’s report and result file, without money or minutes. A separate private repo holds limits, budgets, claims and spending, and agents can’t open it.
+The project’s repo shows its purpose, finish lines, specs, tests, pull requests and the judge’s reasons. It also keeps each missed epic’s report and result file, without money or minutes. Lessons from failures are kept there too, also without money or minutes. A separate private repo holds limits, budgets, claims and spending, and agents can’t open it.
 
 ## Starting values
 
