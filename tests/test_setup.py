@@ -44,7 +44,7 @@ class FirstRun(Base):
         self.assertTrue(claims["private"])
         self.assertLessEqual(
             {".github/workflows/tests.yml", ".github/workflows/proof.yml", "gate.py", "allowed.json",
-             "toy/test_start.py"}, set(public["files"]))
+             "toy/test_start.py", "toy/test_numbers.py"}, set(public["files"]))
         self.assertEqual(json.loads(public["files"]["allowed.json"]),
                          {"accounts": ["dave"], "repo": "randomparity/warpurse",
                           "branch": "claude/project-thread-lvg07t"})
@@ -105,7 +105,7 @@ class FirstRun(Base):
         self.setup_ok()
         self.assertEqual(set(self.gh.repos[PUBLIC]["files"]), {
             "README.md", ".github/workflows/tests.yml", ".github/workflows/proof.yml", "gate.py",
-            "allowed.json", "toy/test_start.py"})
+            "allowed.json", "toy/test_start.py", "toy/test_numbers.py"})
 
     def test_a_default_branch_with_another_name_is_renamed_also_after_a_half_done_run(self):
         self.gh.default_branch = "master"

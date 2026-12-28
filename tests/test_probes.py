@@ -3,7 +3,7 @@
 import unittest
 from unittest import mock
 
-from proof import outside
+from proof import outside, probes
 from proof.outside import refused_by_github
 from proof.probes import refused_by_rule
 
@@ -49,6 +49,44 @@ class RefusedByGitHub(unittest.TestCase):
             with self.subTest(answer), mock.patch.object(outside, "gh", return_value=answer), \
                     mock.patch("builtins.print"):
                 self.assertEqual(outside.claims_are_shut("x/y"), shut)
+
+
+class EveryProbe(unittest.TestCase):
+    def setUp(self):
+        self.probes = probes.Probes.__new__(probes.Probes)
+        self.probes.results, self.said = [], []
+        say = mock.patch.object(probes, "say", side_effect=self.said.append)
+        say.start()
+        self.addCleanup(say.stop)
+
+    def test_a_broken_probe_is_a_fail_and_the_rest_still_run(self):
+        names = ["land_a_change", "builder_pushes_main", "batch_key_forces_main", "builder_edits_rules",
+                 "another_branch_wants_the_key", "gate_refuses_a_stranger", "claims_stay_private"]
+        for broken in names:
+            ran = []
+            self.probes.results = []
+
+            def probe(name, broken=broken, ran=ran):
+                ran.append(name)
+                if name == broken:
+                    raise RuntimeError("it broke")
+                self.probes.result(name, True, "")
+
+            with self.subTest(broken), mock.patch.multiple(
+                    self.probes, **{name: lambda name=name: probe(name) for name in names}):
+                self.assertFalse(self.probes.all())
+                self.assertEqual(ran, names)
+                self.assertEqual(self.probes.results.count(False), 1)
+                self.assertTrue([text for text in self.said if text.startswith("FAIL") and "it broke" in text])
+
+    def test_a_job_that_never_started_can_have_no_steps(self):
+        self.probes.repo, self.probes.token, self.probes.run_id, self.probes.batch = "x/y", "t", "1", mock.Mock()
+        jobs = [{"name": "plain", "conclusion": "success", "steps": [{"name": "Ask without the environment"}]},
+                {"name": "environment", "conclusion": "failure", "steps": None}]
+        with mock.patch.object(probes, "wait_for", return_value={"id": 1, "html_url": "u"}), \
+                mock.patch.object(probes, "api", return_value=(200, {"jobs": jobs})):
+            self.probes.another_branch_wants_the_key()
+        self.assertEqual(self.probes.results, [True])
 
 
 if __name__ == "__main__":
