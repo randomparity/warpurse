@@ -1,6 +1,7 @@
-"""Runs the eight checks on GitHub and collects their evidence. proof/decide.py judges it.
+"""Runs the checks on GitHub and collects their evidence. proof/decide.py judges it.
 
-Machine 0 leads and does checks 4 to 8, machines 1 to 12 race in checks 1 and 2, and machine 12 does check 3.
+Machine 0 leads, machines 1 to 12 race in checks 1 and 2, and machine 12 does check 3. Checks 4 to 8 are set
+aside for the merge script's epic. Machine 0 does them, but only when a mode asks for one by its number.
 The machines talk through the records repo with git, because the workflow's token gets few API requests.
 """
 
@@ -15,18 +16,19 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 from proof import install
-from proof.decide import DECIDE, OUTSIDERS, USD, answer, missing
+from proof.decide import OUTSIDERS, PAST, SPENT, USD, answer, decide, missing
 from proof.github import SECRETS, Clone, api, clean, say
 from proof.probes import wait_for
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RACES = {"1": 8, "2-epic-usd": 12, "2-project-usd": 12, "2-epic-minutes": 12, "2-project-minutes": 12}
-MODES = dict({"checks": range(1, 9), "checks-60min": range(1, 9)}, **{"check-%d" % n: [n] for n in range(1, 9)})
+MODES = dict({"checks": range(1, 4), "checks-60min": range(1, 4)}, **{"check-%d" % n: [n] for n in range(1, 9)})
 LEAD = 60  # seconds from writing a start time to the start. At least 45, so that every machine sees it
 QUIET = 60  # seconds after the start before a machine writes its answer. At least 45
 POLL = 5  # seconds between looks at the records repo
@@ -139,6 +141,13 @@ class Machine:
         top = self.records.path / folder
         return {str(f.relative_to(top)): json.loads(f.read_text()) for f in sorted(top.rglob("*.json"))}
 
+    def changed(self, number):
+        """This check's records that were changed, renamed or deleted after they were added, in merges too."""
+        self.sync()
+        return sorted(set(self.records.must(
+            "log", "-m", "--diff-filter=MDRT", "--name-only", "--format=", "origin/main",
+            "--", ":(glob)%s*/**" % self.project(number)).split("\n")) - {""})
+
     def add(self, files):
         """Add records, however many other machines are adding theirs."""
         text = ""
@@ -209,6 +218,15 @@ def lead_race(m, name, tasks, extra=None, **limits):
     return {"rows": rows, "records": m.read(project)}
 
 
+def past(first, second):
+    """Two claims that are over: one was charged in full for its silence, the other spent less than it set aside."""
+    task, claim = {"usd": USD}, {"at": stamp(), "agent": "past", "usd": USD, "try": 1}
+    return {first + "/p1/task.json": task, second + "/p2/task.json": task,
+            "%s/p1/claimed-%s.json" % (first, PAST[0]): claim, "%s/p2/claimed-%s.json" % (second, PAST[1]): claim,
+            "%s/p1/ended-%s.json" % (first, PAST[0]): {"at": stamp(), "why": "silent", "usd": USD},
+            "%s/p2/finished-%s.json" % (second, PAST[1]): {"at": stamp(), "usd": SPENT, "commit": "0" * 40, "pull": 1}}
+
+
 def with_claims(*races):
     """Asked only after the last race, because the racers wait for every one."""
     if any(missing(row) for race in races for row in race["rows"].values()):
@@ -222,16 +240,17 @@ def check_1(m):
 
 
 def check_2(m):
-    """The project's limits are used up across two epics, so counting one epic isn't enough."""
+    """Each limit leaves room for five claims, or none. The project's is used up across two epics."""
     one = ["e1/t%d" % n for n in range(1, 13)]
     two = ["e%d/t%d" % (1 + n % 2, n) for n in range(1, 13)]
-    used = {"at": stamp(), "minutes": 60, "kind": "plan"}
-    races = {"epic-usd": lead_race(m, "2-epic-usd", one, epic_usd=5 * USD),
-             "project-usd": lead_race(m, "2-project-usd", two, usd=5 * USD),
-             "epic-minutes": lead_race(m, "2-epic-minutes", one, {"e1/minutes-a.json": used}, epic_minutes=60),
-             "project-minutes": lead_race(m, "2-project-minutes", two,
-                                          {"e1/minutes-a.json": dict(used, minutes=30),
-                                           "e2/minutes-b.json": dict(used, minutes=30)}, minutes=60)}
+    used, dollars = {"at": stamp(), "minutes": 60, "kind": "plan"}, 5 * USD + USD + SPENT
+    grounds = {"2-epic-usd": (one, past("e1", "e1"), {"epic_usd": dollars}),
+               "2-project-usd": (two, past("e1", "e2"), {"usd": dollars}),
+               "2-epic-minutes": (one, {"e1/minutes-a.json": used}, {"epic_minutes": 60}),
+               "2-project-minutes": (two, {"e1/minutes-a.json": dict(used, minutes=30),
+                                           "e2/minutes-b.json": dict(used, minutes=30)}, {"minutes": 60})}
+    races = {name[2:]: lead_race(m, name, tasks, extra, **limits)
+             for name, (tasks, extra, limits) in grounds.items() if name in RACES}
     with_claims(*races.values())
     return races
 
@@ -239,27 +258,48 @@ def check_2(m):
 # Check 3
 
 def silence(m):
-    """Machine 12's part. Beats keep one claim alive while another goes silent, twice."""
-    project, clones = m.project("3"), [m.claims_clone() for _ in range(3)]
+    """Machine 12's part. Two runs of one task go silent, one after the other, while another task's run keeps beating.
+
+    It takes two and a quarter times the limit, which fits a machine's 180 minutes after the races.
+    """
+    project, clones = m.project("3"), [m.claims_clone() for _ in range(4)]
     m.add(ground(project, ["e1/t1", "e1/t2"], silent=m.silent))
     dead = token_of(m.claim(clones[0], project, "e1/t1", "dead"))
-    alive = token_of(m.claim(clones[0], project, "e1/t2", "alive"))
-    begin, evidence = time.time(), {"silent": m.silent, "dead": dead, "alive": alive, "beats": []}
-    for quarter in (1, 2, 3, 4):
-        sleep_until(begin + quarter * m.silent / 4)
-        evidence["beats"].append(ask("beat", "--records", clones[0].path, "--claim", alive))
-    sleep_until(begin + m.silent + GRACE)
-    with ThreadPoolExecutor(2) as pool:
-        evidence["waiting"] = list(pool.map(
-            lambda n: m.claim(clones[n], project, "e1/t1", "waiting-%d" % n), (1, 2)))
-    again = time.time()
-    evidence["before"] = m.read(project)
-    evidence["late_finish"] = ask("finish", "--records", clones[0].path, "--claim", dead, "--spent", "1.5",
-                                  "--commit", "0" * 40, "--pull", "1")
-    evidence["after"] = m.read(project)
-    evidence["thief"] = m.claim(clones[1], project, "e1/t2", "thief")
-    sleep_until(again + m.silent + GRACE)
-    evidence["third"] = m.claim(clones[2], project, "e1/t1", "third")
+    alive = token_of(m.claim(clones[3], project, "e1/t2", "alive"))
+    evidence, over = {"silent": m.silent, "dead": dead, "alive": alive}, threading.Event()
+
+    def beat(clone, token):
+        return ask("beat", "--records", clone.path, "--claim", token)
+
+    def keep_beating():
+        rows = []
+        while not over.wait(m.silent / 4):
+            rows.append(beat(clones[3], alive))
+        return rows
+
+    with ThreadPoolExecutor(3) as pool:
+        beating = pool.submit(keep_beating)
+        try:
+            time.sleep(m.silent / 4)
+            evidence["sign"] = beat(clones[0], dead)
+            sign = time.time()
+            sleep_until(sign + m.silent / 2)
+            evidence["early"] = m.claim(clones[1], project, "e1/t1", "early")
+            sleep_until(sign + m.silent + GRACE)
+            evidence["waiting"] = list(pool.map(
+                lambda n: m.claim(clones[n], project, "e1/t1", "waiting-%d" % n), (1, 2)))
+            again = time.time()
+            evidence["before"] = m.read(project)
+            evidence["late_beat"] = beat(clones[0], dead)
+            evidence["late_finish"] = ask("finish", "--records", clones[0].path, "--claim", dead, "--spent", "1.5",
+                                          "--commit", "0" * 40, "--pull", "1")
+            evidence["after"] = m.read(project)
+            sleep_until(again + m.silent + GRACE)
+            evidence["third"] = m.claim(clones[2], project, "e1/t1", "third")
+            evidence["thief"] = m.claim(clones[1], project, "e1/t2", "thief")
+        finally:
+            over.set()
+        evidence["beats"] = beating.result()
     return dict(evidence, records=m.read(project))
 
 
@@ -275,7 +315,7 @@ def run_silence(m):
 
 def check_3(m):
     left = m.began + RUN_LIMIT - time.time()
-    report = wait_for(lambda: m.posted("3").get("report.json"), min(left, 2 * m.silent + 1200), 5 * POLL)
+    report = wait_for(lambda: m.posted("3").get("report.json"), min(left, 3 * m.silent + 1200), 5 * POLL)
     if not report or "crash" in report:
         raise RuntimeError("machine 12 " + ("crashed: " + report["crash"] if report else "never reported"))
     if "missing" in report:
@@ -501,7 +541,9 @@ def judge(m, number):
     """Return the word for a check, and the reasons."""
     say("=== check %d ===" % number)
     try:
-        problems = DECIDE[number](CHECKS[number](m))
+        evidence = dict(CHECKS[number](m), changed=m.changed(number))
+        say("evidence: " + json.dumps(evidence))
+        problems = decide(number, evidence)
         return ("FAIL", problems) if problems else ("PASS", [])
     except Missing as error:
         return "MISSING", ["there's no %s command" % error]

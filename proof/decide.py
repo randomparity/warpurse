@@ -13,6 +13,8 @@ import time
 from proof.probes import refused_by_rule
 
 USD = 10  # what each toy task sets aside
+SPENT = 4  # what the claim that was finished before a dollar race really spent
+PAST = ("past1", "past2")  # the two claims that were over before a dollar race
 
 
 def seconds(stamp):
@@ -45,7 +47,9 @@ def answer(row):
 
 def turned_away(text):
     """True when GitHub refused a push as out of date, which proves that two machines collided."""
-    return bool(re.search(r"\[(remote )?rejected\].*\((fetch first|non-fast-forward|cannot lock ref)", text))
+    return bool(re.search(r"\[(remote )?rejected\].*\("
+                          r"(fetch first|non-fast-forward|stale info|cannot lock ref|failed to update ref|"
+                          r"incorrect old value provided)", text))
 
 
 def kept(records, kind, token=None):
@@ -61,7 +65,7 @@ def expect(row, kind, word, who):
     return [] if good else ["%s should have been %s, but was %s: %s" % (who, word or kind, *got)]
 
 
-def race(evidence, machines, winners, word):
+def race(evidence, machines, winners, word, past=()):
     """Who got in, who was refused with this word, and whether the machines really collided."""
     rows, records, problems = evidence["rows"], evidence["records"], []
     answers = [answer(rows[m]) for m in sorted(rows, key=int)]
@@ -69,11 +73,13 @@ def race(evidence, machines, winners, word):
         problems.append("%d of %d machines answered" % (len(rows), machines))
     problems += ["a machine's claim broke: " + value for kind, value in answers if kind == "broken"]
     claims = sorted(str(value.get("claim")) for kind, value in answers if kind == "done")
-    files = sorted(token for token, _ in kept(records, "claimed"))
+    files = dict(kept(records, "claimed"))
     if len(claims) != winners:
         problems.append("%d machines got a claim, not %d" % (len(claims), winners))
-    if claims != files:
-        problems.append("the machines hold %s, but the records say %s" % (claims, files))
+    if sorted(claims + list(past)) != sorted(files):
+        problems.append("the machines hold %s, but the records say %s" % (claims, sorted(files)))
+    problems += ["claim %s set aside %s dollars, not %s" % (token, fields["usd"], USD)
+                 for token, fields in files.items() if fields["usd"] != USD]
     if answers.count(("refused", word)) != machines - winners:
         problems.append("%d machines were told %s, not %d" % (answers.count(("refused", word)), word,
                                                               machines - winners))
@@ -89,39 +95,58 @@ def check_1(evidence):
 def check_2(evidence):
     problems = []
     for name in ("epic-usd", "project-usd", "epic-minutes", "project-minutes"):
-        one, dollars = evidence[name], name.endswith("usd")
-        found = race(one, 12, 5 if dollars else 0, "money" if dollars else "minutes")
-        claimed = sum(fields["usd"] for _, fields in kept(one["records"], "claimed"))
-        if dollars and claimed > 5 * USD:
-            found.append("the claims hold %s dollars of %s" % (claimed, 5 * USD))
+        if name not in evidence:
+            found = ["there was no such race"]
+        elif name.endswith("usd"):
+            found = race(evidence[name], 12, 5, "money", PAST)
+        else:
+            found = race(evidence[name], 12, 0, "minutes")
         problems += ["%s: %s" % (name, problem) for problem in found]
     return problems
 
 
 def check_3(evidence):
     records, dead, alive = evidence["records"], evidence["dead"], evidence["alive"]
-    problems = [p for row in evidence["beats"] for p in expect(row, "done", None, "a beat")]
     claimed, ended = dict(kept(records, "claimed")), dict(kept(records, "ended"))
-    if dead not in ended:
-        problems.append("the silent run's claim wasn't ended")
-    else:
-        if ended[dead]["usd"] != claimed[dead]["usd"]:
-            problems.append("the silent run was charged %s, not the full amount" % ended[dead]["usd"])
-        if seconds(ended[dead]["at"]) - seconds(claimed[dead]["at"]) < evidence["silent"]:
-            problems.append("the silent run's claim was ended early")
+
+    def signs(token):
+        return [seconds(claimed[token]["at"])] + [seconds(fields["at"]) for name, fields in kept(records, "beat")
+                                                  if name.split("-")[0] == token]
+
+    def over(token, who):
+        """A silent claim is ended and charged in full, but not before the limit after its last sign of life."""
+        if token not in ended:
+            return ["the %s run's claim wasn't ended" % who]
+        charged = ended[token]["usd"]
+        found = [] if charged == USD else ["the %s run was charged %s, not the full amount" % (who, charged)]
+        early = seconds(ended[token]["at"]) - max(signs(token)) < evidence["silent"]
+        return found + (["the %s run's claim was ended early" % who] if early else [])
+
+    def quiet(rows):
+        """The records without the living run's beats, which go on all the time."""
+        return {path: fields for path, fields in rows.items() if "/beat-%s-" % alive not in path}
+
+    problems = [p for row in [evidence["sign"]] + evidence["beats"] for p in expect(row, "done", None, "a beat")]
+    if len(signs(dead)) != 2:
+        problems.append("the records hold %d beats of the silent run, not 1" % (len(signs(dead)) - 1))
+    problems += expect(evidence["early"], "refused", "taken", "a claim before the limit") + over(dead, "silent")
     answers = [answer(row) for row in evidence["waiting"]]
     winners = [value.get("claim") for kind, value in answers if kind == "done"]
     if len(winners) != 1 or answers.count(("refused", "taken")) != 1:
         problems.append("of the two waiting builders, one should get the task: %s" % answers)
     elif claimed.get(winners[0], {}).get("try") != 2:
         problems.append("the new builder's claim isn't recorded as try 2")
+    else:
+        problems += over(winners[0], "second silent")
+        if winners[0] in ended and seconds(ended[winners[0]]["at"]) - max(signs(alive)) >= evidence["silent"]:
+            problems.append("the living run stopped beating before the last claim")
+    problems += expect(evidence["late_beat"], "refused", "ended", "the dead run's beat")
     problems += expect(evidence["late_finish"], "refused", "ended", "the dead run's finish")
-    if evidence["before"] != evidence["after"]:
-        problems.append("the dead run's finish changed the records")
+    if quiet(evidence["before"]) != quiet(evidence["after"]):
+        problems.append("the dead run's late commands changed the records")
+    problems += expect(evidence["third"], "refused", "tries", "a third claim")
     problems += expect(evidence["thief"], "refused", "taken", "a claim on the living run's task")
-    if alive in ended:
-        problems.append("the living run lost its claim")
-    return problems + expect(evidence["third"], "refused", "tries", "a third claim")
+    return problems + (["the living run lost its claim"] if alive in ended else [])
 
 
 def untested(evidence):
@@ -229,6 +254,11 @@ def check_8(evidence):
             found.insert(0, "the first batch didn't kill itself: exit code %s" % one["killed"]["code"])
         problems += ["%s: %s" % (stage, problem) for problem in found]
     return problems
+
+
+def decide(number, evidence):
+    """The check's own decision, and what every check owes: a record is added once and stays as it is."""
+    return DECIDE[number](evidence) + ["%s was changed after it was added" % name for name in evidence["changed"]]
 
 
 DECIDE = {1: check_1, 2: check_2, 3: check_3, 4: check_4, 5: check_5, 6: check_6, 7: check_7, 8: check_8}

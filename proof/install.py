@@ -26,16 +26,25 @@ def version():
                           text=True).stdout.strip()
 
 
-def check_gate(clone):
-    """A gate that turns away the next proof run would lock agents out, so it never gets pushed."""
-    sha, output = version(), clone.folder / "gate-output"
+def replay(clone, actor):
+    """What the new gate decides, and says, when this account asks for a probe run of this version."""
+    output = clone.folder / "gate-output"
     output.write_text("")
-    actor = json.loads((clone.path / "allowed.json").read_text())["accounts"][0]
-    env = dict(clone.env, ACTOR=actor, BODY="/prove %s probes%s" % (sha, SIGNATURE), GITHUB_OUTPUT=str(output))
+    env = dict(clone.env, ACTOR=actor, BODY="/prove %s probes%s" % (version(), SIGNATURE), GITHUB_OUTPUT=str(output))
     done = subprocess.run([sys.executable, "gate.py"], cwd=clone.path, env=env, timeout=120,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    if done.returncode or output.read_text().split() != ["go=true", "sha=" + sha, "mode=probes"]:
-        raise RuntimeError("the new gate doesn't accept this version, so nothing was pushed: " + done.stdout)
+    return None if done.returncode else output.read_text().split(), done.stdout
+
+
+def check_gate(clone):
+    """A gate that turns away the next proof run would lock agents out, and one that lets anybody in is worse."""
+    actor = json.loads((clone.path / "allowed.json").read_text())["accounts"][0]
+    decided, said = replay(clone, actor)
+    if decided != ["go=true", "sha=" + version(), "mode=probes"]:
+        raise RuntimeError("the new gate doesn't accept this version, so nothing was pushed: " + said)
+    decided, said = replay(clone, actor + "-")  # GitHub gives out no name that ends like this
+    if decided != ["go=false"]:
+        raise RuntimeError("the new gate doesn't refuse an unlisted account, so nothing was pushed: " + said)
 
 
 def install(clone):
