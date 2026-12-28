@@ -19,9 +19,10 @@ class Base(unittest.TestCase):
         self.gh = FakeGitHub()
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        patch = mock.patch.object(tempfile, "tempdir", self.tmp.name)
-        patch.start()
-        self.addCleanup(patch.stop)
+        for patch in (mock.patch.object(tempfile, "tempdir", self.tmp.name),
+                      mock.patch.object(setup, "PAUSE", 0)):
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def run_script(self, script, *argv, answer="yes"):
         out = io.StringIO()
@@ -166,7 +167,7 @@ class Failures(Base):
 
         def lose_the_rule(method, path, body=None):
             answer = real(method, path, body)
-            if method == "POST" and path.endswith("/rulesets"):
+            if method in ("POST", "PUT") and "/rulesets" in path:
                 self.gh.repos[PUBLIC]["rulesets"][-1]["enforcement"] = "disabled"
             return answer
 
