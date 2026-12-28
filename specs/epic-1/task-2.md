@@ -1,8 +1,10 @@
-# Task 2: write the eight checks
+# Task 2: write the checks
 
-**Delivers:** a proof program that runs all eight checks from [the plan](plan.md) on GitHub, and the contract that tasks 3 to 7 build to. Nothing in `warpurse/` is built here.
+**Delivers:** a proof program that runs checks 1 to 3 from [the plan](plan.md) on GitHub, and the contract that the claim step is built to. Nothing in `warpurse/` is built here.
 
-**Done when:** a proof run in mode `checks` runs all eight on GitHub, and each fails because the step it needs is missing.
+**Done when:** a proof run in mode `checks` runs all three on GitHub, and each fails because the step it needs is missing.
+
+**Set aside:** checks 4 to 8 were written in the first try and a judge refused them, because wrong versions could pass. They stay in the code for the merge script's epic, which has to repair them first. Their modes `check-4` to `check-8` still run them, and `checks` leaves them out. What's said below about `batch` and checks 4 to 8 is a starting point for that epic, not something this one delivers.
 
 ## The contract
 
@@ -43,10 +45,11 @@ One branch, `main`, in the private repo. One JSON file for each event, added and
 - A claim is open until it has a finished, ended, returned or merged file. An open claim holds its full amount. A finished one holds what was really spent.
 - `finished` and `ended` exclude each other. So do `merged` and `returned`.
 - A task is free when it has no claim, or when its latest claim is ended or returned. A return for a conflict doesn't use up a try. Two used tries close the task as missed.
+- Any `claim` may end silent claims, of its own task or of any other in the project. A third claim is refused with `tries` once the second try is over, and a second try that went silent is ended and charged first.
 
 ## The proof program
 
-- **Modes:** `checks` runs all eight. `check-1` to `check-8` run one. `checks-60min` is `checks` with the full 60 minutes in check 3. `probes` stays as it is.
+- **Modes:** `checks` runs checks 1 to 3. `check-1` to `check-8` run one. `checks-60min` is `checks` with the full 60 minutes in check 3. `probes` stays as it is.
 - **Fresh ground:** each check uses its own project name, made from the run's number, the attempt and the check.
 - **Races (checks 1 and 2):** machine 0 writes the toy limits, epic and tasks, then a start time at least 45 seconds ahead. Machines 1 to 8, or 1 to 12, prepare their clones, wait for that second and run `claim` once. Each prints the command's raw stdout, stderr and exit code, and adds them to the records repo under `proof/RUN/CHECK/MACHINE.json`, at least 45 seconds after the start so that these pushes can't collide with the claims.
 - **Check 3** runs on machine 12 while machine 0 does the others, because it waits.
@@ -68,9 +71,10 @@ Each decision is a function of its own that takes the collected evidence and ret
 
 | Check | It fails unless |
 | --- | --- |
+| every check | no record was changed, renamed or deleted after it was added, going by the records' git history |
 | 1 | eight machines answered, one with a claim that matches the only claimed file, seven with `taken`, and at least one machine's git output shows a push GitHub turned away as out of date |
-| 2 | three races of twelve. With the epic's dollars for five, and again with the project's dollars for five: exactly five claims, seven `money`, the claimed amounts within the limit, and at least one push turned away in each. With the epic's minutes used up, and again with the project's: twelve `minutes` and no claim. The two minute cases may share one race's machines |
-| 3 | the silent run's claim is ended with the full amount charged, one of two waiting builders gets the task as try 2, the dead run's `finish` is refused with `ended` and adds nothing, a run that beats past the limit keeps its claim, and after a second failure a third claim is refused with `tries` |
+| 2 | four races of twelve. Each dollar race starts with one ended claim that was charged its full 10 and one finished claim that really spent 4, and a limit of 64. In the project's race those two and the twelve tasks are spread over two epics. With the epic's dollars, and again with the project's: exactly five claims of 10, seven `money`, and at least one push turned away in each. With the epic's minutes used up, and again with the project's: twelve `minutes` and no claim |
+| 3 | a run that sent one sign of life and then went silent has its claim ended with the full amount charged, no earlier than the limit after that sign, one of two waiting builders gets the task as try 2, the dead run's late `beat` and `finish` are refused with `ended` and add nothing, a run that keeps beating until the last claim keeps its own, and after a second silent failure, which is ended and charged too, a third claim is refused with `tries` |
 | 4 | five changes land with one tests run, main is exactly the tested commit, five merged records, and five pull requests that GitHub shows as merged |
 | 5 | main is moved by another tested commit while the batch's tests run. That commit is still in main, the batch was tested again on top of it, all changes land, and no new approval was written |
 | 6 | the four good changes land, the bad one has one `returned` record with `failed` and a detail that names the test, and its task can be claimed as try 2 |
@@ -95,4 +99,10 @@ From the judging of task 1. Each needs a test that fails first:
 4. The run ends as a failure when any check failed, was missing or never reported.
 5. The start time is far enough ahead, and a machine that comes late says so and fails the race.
 6. No key, token or address with a token appears in anything printed.
-7. The whole program runs locally, with bare repos in place of GitHub and a stand-in for the API, and shows eight times `MISSING`.
+7. The whole program runs locally, with bare repos in place of GitHub and a stand-in for the API, and shows three times `MISSING`.
+8. A small stand-in for the claim step, kept with the tests, passes checks 1 to 3. Each of these wrong versions of it fails at least one: it doesn't look again after a refused push, it counts only open claims as money used, it charges finished claims in full, it ignores the project's limit or counts one epic only, one sign of life keeps a claim forever, it ignores signs of life, a late finish is accepted, a third try is allowed, it rewrites a record, it claims for nothing (0 dollars). A version that ends every silent claim in the project passes.
+
+## Added after the first try
+
+- Each check prints its evidence as JSON, so that a reader can count.
+- `install` also replays an unlisted account against a new gate, and refuses to push unless the answer is no.
