@@ -17,6 +17,8 @@ The steps are commands of one Python package, `warpurse`, run as `python3 -m war
 
 A refusal prints `{"refused": WORD}`. `DIR` is a clone whose `origin` already has the right to push. `batch` reads the tests' result with the token in `GITHUB_TOKEN`.
 
+A command that isn't built yet must end with argparse's own `invalid choice: '<command>'`. That, or Python finding no `warpurse` module, is what the checks report as `MISSING`.
+
 **Killing the batch script:** when `WARPURSE_KILL_AT` names a stage, `batch` kills itself with SIGKILL on reaching it. The stages are `before-tests`, `during-tests`, `after-tests`, `between-halves` and `after-main`.
 
 ## The records
