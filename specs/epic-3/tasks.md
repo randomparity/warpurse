@@ -33,7 +33,7 @@ All on the records repo’s `main`. A record is added once and never changed or 
 
 ### Which clock
 
-Every `at`, and every decision about silence, uses GitHub’s clock: the `Date` header of its answer to a small web request, whatever the answer’s status. The request goes to `https://github.com/robots.txt` and asks for an answer that isn’t cached. So no machine’s own clock matters. A command reads it again at each try that needs it. An answer that rests on the records alone, like `no such task`, `finished` or `ended`, needs no time. If it can’t get a time, that try has gone wrong, and the command looks again until its 90 seconds are over.
+Every `at`, and every decision about silence, uses GitHub’s clock: the `Date` header of its answer to a small web request, whatever the answer’s status. The request goes to `https://github.com/robots.txt?WORD`, with a new random WORD each time. Without it, GitHub’s answer comes from a cache and holds an old time: 3 to 13 seconds old in seven tries on GitHub’s own machines, against less than a second with it. So no machine’s own clock matters. A command reads it again at each try that needs it. An answer that rests on the records alone, like `no such task`, `finished` or `ended`, needs no time. If it can’t get a time, that try has gone wrong, and the command looks again until its 90 seconds are over.
 
 `WARPURSE_CLOCK` can name another address for the time, for tests without internet. It changes where the time comes from, not the 60 minutes. On GitHub, the race program takes it out of the environment before it runs a command, and prints that it did. Task 5’s test on one machine sets it to a local clock.
 
@@ -110,7 +110,7 @@ Epic 2’s three tests still pass, unchanged.
 
 **Delivers:** `alive`, and GitHub’s time in every record that `claim` and `alive` write. It starts with a small mode, `clock`, in the race program, which prints GitHub’s time as GitHub’s own machines see it. If there’s none, the work stops before any of this task is built.
 
-**The test** plants the records it needs. Its clock is a small local web server that is 3 hours ahead of the machine.
+**The test** plants the records it needs. Its clock is a small local web server that is 3 hours ahead of the machine. Like GitHub, it repeats its old time when the same address is asked again.
 
 | | What happens | Right answer |
 | --- | --- | --- |
@@ -137,6 +137,7 @@ Epic 2’s three tests still pass, unchanged.
 | 8 | It accepts a token that has no claim in this task | G |
 | 9 | Without an answer from the clock, it uses the machine’s time or runs on | H |
 | 10 | It changes or removes a record, adds any other file, or files its record under another claim or task | Every case |
+| 11 | It asks the same address for the time twice, so it can get an old one from a cache | A |
 
 Every earlier test still passes, with `WARPURSE_CLOCK` set from outside to a local clock where there’s no internet.
 
