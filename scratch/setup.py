@@ -25,7 +25,7 @@ PUBLIC_NAME, CLAIMS_NAME = "warpurse-scratch", "warpurse-scratch-claims"
 SOURCE_REPO, EPIC_BRANCH = "randomparity/warpurse", "claude/project-thread-lvg07t"
 KEY_TITLE = "warpurse scratch key"
 FILES = pathlib.Path(__file__).resolve().parent / "files"
-FILE_NAMES = ["README.md", "gate.py", "toy/test_start.py",
+FILE_NAMES = ["README.md", "gate.py", "toy/test_start.py", "toy/test_numbers.py",
               ".github/workflows/tests.yml", ".github/workflows/proof.yml"]
 PAUSE = 5  # seconds between looks, because GitHub can take a moment to show a change
 UPDATE_RULE, HISTORY_RULE = "warpurse: only deploy keys move main", "warpurse: main keeps its history"

@@ -5,13 +5,26 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import subprocess
 import urllib.error
 import urllib.request
 
 
+SECRETS = ("BATCH_KEY", "CLAIMS_KEY", "GITHUB_TOKEN")
+
+
+def clean(text):
+    """Take out every key, the token, and whatever an address carries before its host."""
+    for name in SECRETS:
+        for line in os.environ.get(name, "").splitlines():
+            if len(line) >= 4:
+                text = text.replace(line, "[secret]")
+    return re.sub(r"://[^/\s@]+@", "://", text)
+
+
 def say(text):
-    print(text, flush=True)
+    print(clean(text), flush=True)
 
 
 def api(method, path, token=None, body=None):
@@ -37,7 +50,7 @@ class Clone:
         self.env = dict(os.environ, GIT_TERMINAL_PROMPT="0",
                         GIT_AUTHOR_NAME="warpurse proof", GIT_AUTHOR_EMAIL="proof@example.invalid",
                         GIT_COMMITTER_NAME="warpurse proof", GIT_COMMITTER_EMAIL="proof@example.invalid")
-        for name in ("BATCH_KEY", "CLAIMS_KEY", "GITHUB_TOKEN"):
+        for name in SECRETS:
             self.env.pop(name, None)
         self.folder.mkdir(parents=True)
         if key:
@@ -56,6 +69,10 @@ class Clone:
             url = "https://x-access-token:%s@github.com/%s" % (token, repo)
         self.path = self.folder / "repo"
         self.must("clone", "-q", url, str(self.path), cwd=self.folder)
+        # Kept in the clone too, so that a command given only its path can commit and push.
+        for name, value in (("user.name", self.env["GIT_AUTHOR_NAME"]), ("user.email", self.env["GIT_AUTHOR_EMAIL"]),
+                            ("core.sshCommand", self.env.get("GIT_SSH_COMMAND", "ssh"))):
+            self.must("config", name, value)
 
     def run(self, *args, cwd=None):
         """Return (exit code, everything git said)."""
