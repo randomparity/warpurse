@@ -2,6 +2,7 @@
 The spec is in specs/epic-3/tasks.md."""
 
 import argparse
+import calendar
 import http.client
 import json
 import os
@@ -17,6 +18,8 @@ import time
 import urllib.request
 
 LIMIT, STEP = 90, 20  # seconds for the whole command, and for one git command or web request
+SILENT = 60 * 60  # seconds without a sign of life, after which another agent may take the task
+TIME = "%Y-%m-%dT%H:%M:%SZ"  # how every record gives its time, so times sort as text
 # So that no hook adds to a commit, and no colour hides what became of a push.
 SETTINGS = ("-c", "core.hooksPath=/dev/null", "-c", "color.push=false", "-c", "color.transport=false")
 # Any of these would send git to a folder other than the clone, or to other branches.
@@ -91,14 +94,27 @@ def look(args, end):
     return main, [path.removeprefix(task) for path in paths]
 
 
-def push(args, end, main, file, record):
-    """Add one record to the task, right on top of main. The clone's own index may hold work, so this uses another."""
+def read(args, end, main, file):
+    """Return one of the task's records, or an empty one if it isn't a JSON object."""
+    path = "%s/%s/%s/%s" % (args.project, args.epic, args.task, file)
+    try:
+        record = json.loads(git(args.records, end, "cat-file", "blob", "%s:%s" % (main, path)))
+    except ValueError:
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def push(args, end, main, records):
+    """Add records to the task in one commit, right on top of main. The clone's own index may hold work, so this uses
+    another."""
     task = "%s/%s/%s" % (args.project, args.epic, args.task)
-    blob = git(args.records, end, "hash-object", "-w", "--stdin", put=json.dumps(record) + "\n")
     with tempfile.TemporaryDirectory() as folder:
         index = {"GIT_INDEX_FILE": folder + "/index"}
         git(args.records, end, "read-tree", main, **index)
-        git(args.records, end, "update-index", "--add", "--cacheinfo", "100644,%s,%s/%s" % (blob, task, file), **index)
+        for file, record in records.items():
+            blob = git(args.records, end, "hash-object", "-w", "--stdin", put=json.dumps(record) + "\n")
+            entry = "100644,%s,%s/%s" % (blob, task, file)
+            git(args.records, end, "update-index", "--add", "--cacheinfo", entry, **index)
         tree = git(args.records, end, "write-tree", **index)
     commit = git(args.records, end, "commit-tree", "-p", main, "-m", "%s %s" % (args.command, task), tree)
     git(args.records, end, "push", "origin", commit + ":refs/heads/main")
@@ -122,7 +138,23 @@ def github_time(end):
             now = time.strptime(answer.headers["Date"] or "", "%a, %d %b %Y %H:%M:%S GMT")
     except (OSError, http.client.HTTPException, ValueError) as error:
         raise WentWrong("GitHub's clock didn't tell the time: %s" % error) from None
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", now)
+    return time.strftime(TIME, now)
+
+
+def seconds(text):
+    """Return a record's time as a number, or nothing if it can't be read."""
+    try:
+        parsed = time.strptime(text, TIME)
+    except (TypeError, ValueError):
+        return None
+    return calendar.timegm(parsed) if time.strftime(TIME, parsed) == text else None  # strptime takes 9:5:1 too
+
+
+def last_sign(args, end, main, files, old):
+    """Return the time of a claim's last sign of life, or nothing if any of its times can't be read."""
+    times = [read(args, end, main, file).get("at") for file in files
+             if file == "claimed-%s.json" % old or file.startswith("alive-%s-" % old)]
+    return None if None in map(seconds, times) else max(times, default=None)
 
 
 # Each command below makes one try and returns the exit code and answer. A push that didn't end well proves nothing, so
@@ -133,13 +165,19 @@ def claim(args, new, end):
     mine = "claimed-%s.json" % new
     if "task.json" not in files:
         return 1, {"error": "no such task"}
-    if mine in files and "finished-%s.json" % new not in files:  # an earlier push did arrive
+    if mine in files and not {"finished-%s.json" % new, "ended-%s.json" % new} & set(files):  # an earlier push arrived
         return 0, {"claim": new}
     if any(file.startswith("finished-") for file in files):
         return 3, {"refused": "finished"}
-    if any(file.startswith("claimed-") for file in files):
+    claims = [file[len("claimed-"):-len(".json")] for file in files if file.startswith("claimed-")]
+    signs = {old: last_sign(args, end, main, files, old) for old in claims if "ended-%s.json" % old not in files}
+    if None in signs.values():
         return 3, {"refused": "taken"}
-    push(args, end, main, mine, {"at": github_time(end), "agent": args.agent})
+    now = github_time(end)
+    if any(seconds(now) - seconds(last) < SILENT for last in signs.values()):
+        return 3, {"refused": "taken"}
+    ends = {"ended-%s.json" % old: {"at": now, "silent_since": last, "by": new} for old, last in signs.items()}
+    push(args, end, main, {mine: {"at": now, "agent": args.agent}, **ends})
     return 0, {"claim": new}
 
 
@@ -157,14 +195,12 @@ def add_to_claim(args, end, word, mine, details):
         return 1, {"error": "no such claim"}
     if "ended-%s.json" % args.claim in files:
         return 3, {"refused": "ended"}
-    if mine in files:  # an earlier push did arrive, or an earlier finish, which may hold another commit
-        path = "%s/%s/%s/%s" % (args.project, args.epic, args.task, mine)
-        record = json.loads(git(args.records, end, "cat-file", "blob", "%s:%s" % (main, path)))
-        if record.get("commit") == details.get("commit"):
-            return 0, {word: args.claim}
+    # An earlier push did arrive, or an earlier finish, which may hold another commit.
+    if mine in files and read(args, end, main, mine).get("commit") == details.get("commit"):
+        return 0, {word: args.claim}
     if "finished-%s.json" % args.claim in files:
         return 3, {"refused": "finished"}
-    push(args, end, main, mine, {"at": github_time(end), **details})
+    push(args, end, main, {mine: {"at": github_time(end), **details}})
     return 0, {word: args.claim}
 
 
