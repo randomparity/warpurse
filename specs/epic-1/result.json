@@ -1,0 +1,87 @@
+{
+  "epic": "epic-1",
+  "title": "Claim and merge",
+  "outcome": "Agents on different machines can work in one epic without holding the same task or spending the same money.",
+  "status": "missed",
+  "closed_on": "2026-12-28",
+  "closed_by": "owner",
+  "replaces": null,
+  "report": "report.md",
+  "code": {
+    "branch": "claude/project-thread-lvg07t",
+    "commit": "983b5ea",
+    "on_main": false
+  },
+  "finish_line": [
+    {"check": 1, "what": "Eight machines go for one task and exactly one gets it", "result": "not reached"},
+    {"check": 2, "what": "Twelve machines go for money that covers five and exactly five get in", "result": "not reached"},
+    {"check": 3, "what": "A silent agent loses its claim and one new builder gets the task", "result": "not reached"}
+  ],
+  "leftovers": [
+    {
+      "id": "setup",
+      "what": "The setup and removal scripts, the gate and the two workflows",
+      "where": ["scratch/", "specs/epic-1/task-1.md"],
+      "status": "proven",
+      "evidence": "Judge approved 45b65eb, and the setup ran on GitHub",
+      "holds_while": "The scratch repos exist. Once they're removed, the setup has to run again."
+    },
+    {
+      "id": "probes",
+      "what": "GitHub keeps builders off main, and only the batch script's key can move it",
+      "where": ["proof/probes.py", "proof/outside.py", "specs/epic-1/task-1.md"],
+      "status": "proven",
+      "evidence": [
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52347165007",
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52347450397"
+      ],
+      "holds_while": "The scratch repos exist and GitHub's rules work as they did on 2026-12-28",
+      "limits": "Probe 6 replayed the gate with another account's name. No second account was used."
+    },
+    {
+      "id": "race-harness",
+      "what": "The program that starts machines at the same second and collects their raw output and records",
+      "where": ["proof/run.py", "proof/checks.py"],
+      "status": "unproven",
+      "evidence": "https://github.com/randomparity/warpurse-scratch/actions/runs/52366357618",
+      "limits": "It ran on GitHub, but the checks that use it were refused, and it has never seen a real claim step."
+    },
+    {
+      "id": "contract",
+      "what": "The commands and record files of the claim step",
+      "where": ["specs/epic-1/task-2.md"],
+      "status": "unproven",
+      "limits": "Nothing has been built to it, and it has undefined words. See the open gaps."
+    },
+    {
+      "id": "checks-1-to-3",
+      "what": "The checks for the claim step",
+      "where": ["proof/checks.py", "proof/decide.py", "tests/"],
+      "status": "unproven",
+      "evidence": "Refused twice by a judge. The second version catches 11 wrong claim steps, and six more pass."
+    },
+    {
+      "id": "checks-4-to-8",
+      "what": "The checks for the merge script",
+      "where": ["proof/checks.py", "proof/decide.py"],
+      "status": "unproven",
+      "evidence": "Refused once by a judge and never repaired. The owner set them aside for an epic of their own."
+    },
+    {
+      "id": "claim-step",
+      "what": "The claim step itself",
+      "status": "not started"
+    }
+  ],
+  "open_gaps": [
+    {"id": "gap-1", "in": "checks-1-to-3", "wrong_version_that_passes": "finish always refuses"},
+    {"id": "gap-2", "in": "checks-1-to-3", "wrong_version_that_passes": "finish records nothing spent"},
+    {"id": "gap-3", "in": "checks-1-to-3", "wrong_version_that_passes": "A finished claim is later ended as silent"},
+    {"id": "gap-4", "in": "checks-1-to-3", "wrong_version_that_passes": "A finished task can be claimed again"},
+    {"id": "gap-5", "in": "checks-1-to-3", "wrong_version_that_passes": "Finished claims count as no money used"},
+    {"id": "gap-6", "in": "checks-1-to-3", "wrong_version_that_passes": "finish doesn't look again after a refused push, so a claim can be both finished and ended"},
+    {"id": "gap-7", "in": "contract", "undefined": "What the refusals closed, clock and busy mean, and which refusal wins when several apply"},
+    {"id": "gap-8", "in": "contract", "undefined": "Whether finish and beat still work past the silent limit when nobody has ended the claim"},
+    {"id": "gap-9", "in": "contract", "undefined": "What a successful finish or beat prints, when to retry a refused push, and how a machine recognises its own claim after a lost reply"}
+  ]
+}
