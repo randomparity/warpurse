@@ -16,24 +16,25 @@ Every change an agent makes moves a goal closer to a finish line the owner has s
 
 - **Constitution, one per project:** its purpose, what’s out of scope, which changes are risky, and monthly limits on the owner’s time and on model spending. Only the owner changes it, and gives a reason.
 - **Epic, several at once:** an outcome in one sentence, a finish line that can be checked, a budget and a review date. Only the owner opens one. The owner can change it while it’s open, and gives a reason.
-- **Task, one agent each:** one change, with a spec, a locked test and an amount set aside for it.
+- **Task, one agent each:** one change, with a spec, one locked test and an amount set aside for it.
 
 An epic ends when it’s met, missed or dropped, and its open tasks close with it. One upkeep epic per project stays open, with its own monthly budget, for broken builds, security fixes and maintenance.
 
 ## How work gets in
 
-1. An agent plans the epic’s tasks. Each has a spec first, then a test that fails.
-2. A judge checks that each test would catch wrong work and that the task serves the finish line. Code checks that it fits the budget.
-3. The owner approves the plan once.
-4. Work found later joins without the owner if it passes the same checks. Anything else is closed with the reason and saved as an idea for a later epic.
-5. An agent claims a task and sets its amount aside in one step, so two agents can’t hold the same task or spend the same money.
+1. An agent plans the epic’s tasks. Each has one test, and a spec that defines every success, refusal and retry before that test is written.
+2. A judge settles the list of wrong versions that each test must catch, and checks that the task serves the finish line. Code checks that it fits the budget.
+3. An epic that replaces a missed one names it. The planner reads the missed epic’s report and result file, and the plan marks every leftover as reuse, redo or drop. The judge checks those marks before the owner sees the plan.
+4. The owner approves the plan once.
+5. Work found later joins without the owner if it passes the same checks. Anything else is closed with the reason and saved as an idea for a later epic.
+6. An agent claims a task and sets its amount aside in one step, so two agents can’t hold the same task or spend the same money.
 
 The owner can overrule a refusal by changing the epic or the constitution, so every exception is on record.
 
 ## How work is built and merged
 
-- **Order:** spec, failing test, build, quick checks, judge, batch, main. No step starts before the one ahead of it has passed.
-- **Judge:** a separate agent session that doesn’t see the builder’s explanation. A builder never merges its own work.
+- **Order:** spec, failing test, build, quick checks, judge, batch, main. No step starts before the one ahead of it has passed. A task’s test is written when the task starts. A task that depends on another waits until that one is built, and the rest can run at the same time.
+- **Judge:** a separate agent session that doesn’t see the builder’s explanation. Before the build starts, it checks the failing test against the agreed list of wrong versions, and a second check covers only that list. Any other gap in the test is filed as a bug. It holds the task only if it breaks the epic’s finish line, loses data or opens a security hole. A builder never merges its own work.
 - **Merging:** Warpurse’s own script tests approved changes together in batches. The judge’s approval lasts until the change is edited, and the exact commit that passed all tests becomes main.
 - **What the owner reviews:** risky changes, in one daily list, and a few random merges afterwards.
 - **Failure:** a task that fails its last allowed try closes as missed.
@@ -54,12 +55,13 @@ Every bug is filed when it’s found. Without a failing test, it’s only suspec
 - **How time is measured:** Warpurse records each of these as it happens. The owner sets a charge in minutes for each kind, with more for larger reviews, and can correct any entry. The total is an estimate, because records can’t show how long the owner worked.
 - **How spending is estimated:** agents don’t estimate their own cost. Each project starts from a fixed amount for each task size, then uses what its recent work cost, failed runs included.
 - **What’s charged where:** work on tests, tools and process is charged to the epic it supports.
-- **When either runs out:** work stops at the next safe commit, no more questions are sent, and the epic closes as missed. The judge writes one report, which isn’t charged. The owner stops there or opens a smaller epic with its own budget. No answer means it stays stopped.
+- **When a task costs double its amount:** no new task starts until an agent has planned the remaining work again and the judge has checked the new plan. Tasks already running carry on. The owner is asked only if the rest no longer fits the budget, and then chooses what to cut.
+- **When either runs out:** work stops at the next safe commit, no more questions are sent, and the epic closes as missed. The judge writes one report, which isn’t charged. A result file beside it lists what’s proven, unproven and still open. The owner stops there or opens a smaller epic with its own budget. That epic pays only for its own work, and the owner sees what the outcome has already used before approving the plan. No answer means it stays stopped.
 - **Fixed rules:** no agent can raise a budget, and a missed epic never gets more. A guess the owner has to correct is charged like a question. A run with no record is charged everything set aside for it.
 
 ## Where the records live
 
-The project’s repo shows its purpose, finish lines, specs, tests, pull requests and the judge’s reasons. A separate private repo holds limits, budgets, claims and spending, and agents can’t open it.
+The project’s repo shows its purpose, finish lines, specs, tests, pull requests and the judge’s reasons. It also keeps each missed epic’s report and result file, without money or minutes. A separate private repo holds limits, budgets, claims and spending, and agents can’t open it.
 
 ## Starting values
 
