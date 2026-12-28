@@ -1,0 +1,100 @@
+# Warpurse charter
+
+Approved by the owner on December 28, 2026.
+
+Warpurse is an agentic development workflow that refuses work serving no stated goal and stops work that has used up its budget.
+
+## Problem
+
+In kdive and hmcpctl, almost every recent issue belongs to a release or an epic, and the work still outgrows its purpose. The plan for hmcpctl 0.3.0 said on December 11, 2026 that the release’s content had merged. Another 223 issues joined it by December 28, and it hadn’t been released. No step compared the growing work with what the release was for, or showed what it took from the owner.
+
+## Goal
+
+Every change an agent makes moves a goal closer to a finish line the owner has set, within the owner’s limits on their own time and on model spending, or it doesn’t get made.
+
+## Three levels of goals
+
+- **Constitution, one per project:** its purpose, what’s out of scope, which changes are risky, and monthly limits on the owner’s time and on model spending. Only the owner changes it, and gives a reason.
+- **Epic, several at once:** an outcome in one sentence, a finish line that can be checked, a budget and a review date. Only the owner opens one. The owner can change it while it’s open, and gives a reason.
+- **Task, one agent each:** one change, with a spec, a locked test and an amount set aside for it.
+
+An epic ends when it’s met, missed or dropped, and its open tasks close with it. One upkeep epic per project stays open, with its own monthly budget, for broken builds, security fixes and maintenance.
+
+## How work gets in
+
+1. An agent plans the epic’s tasks. Each has a spec first, then a test that fails.
+2. A judge checks that each test would catch wrong work and that the task serves the finish line. Code checks that it fits the budget.
+3. The owner approves the plan once.
+4. Work found later joins without the owner if it passes the same checks. Anything else is closed with the reason and saved as an idea for a later epic.
+5. An agent claims a task and sets its amount aside in one step, so two agents can’t hold the same task or spend the same money.
+
+The owner can overrule a refusal by changing the epic or the constitution, so every exception is on record.
+
+## How work is built and merged
+
+- **Order:** spec, failing test, build, quick checks, judge, batch, main. No step starts before the one ahead of it has passed.
+- **Judge:** a separate agent session that doesn’t see the builder’s explanation. A builder never merges its own work.
+- **Merging:** Warpurse’s own script tests approved changes together in batches. The judge’s approval lasts until the change is edited, and the exact commit that passed all tests becomes main.
+- **What the owner reviews:** risky changes, in one daily list, and a few random merges afterwards.
+- **Failure:** a task that fails its last allowed try closes as missed.
+
+## Bugs found along the way
+
+Every bug is filed when it’s found. Without a failing test, it’s only suspected.
+
+- **Fixed right away:** a bug the change caused, one that loses data, opens a security hole or breaks the epic’s finish line, and a small one in a file the task already touches.
+- **Fixed by maintenance:** every other confirmed bug, worst harm first.
+- **What holds a release:** only a bug that loses data, opens a security hole, or breaks something that worked in the last release. Other confirmed bugs are listed in the release notes, with any workaround.
+- **Security holes:** kept private until they’re fixed.
+
+## How the budget works
+
+- **Units:** the owner’s own time, in minutes, and a ceiling on model spending. Both apply to the project and to each epic.
+- **What counts as the owner’s time:** every plan, question, risky change and random check, and every stopped run the owner has to restart. A second round on the same item counts again. Merges the judge decides aren’t charged.
+- **How time is measured:** Warpurse records each of these as it happens. The owner sets a charge in minutes for each kind, with more for larger reviews, and can correct any entry. The total is an estimate, because records can’t show how long the owner worked.
+- **How spending is estimated:** agents don’t estimate their own cost. Each project starts from a fixed amount for each task size, then uses what its recent work cost, failed runs included.
+- **What’s charged where:** work on tests, tools and process is charged to the epic it supports.
+- **When either runs out:** work stops at the next safe commit, no more questions are sent, and the epic closes as missed. The judge writes one report, which isn’t charged. The owner stops there or opens a smaller epic with its own budget. No answer means it stays stopped.
+- **Fixed rules:** no agent can raise a budget, and a missed epic never gets more. A guess the owner has to correct is charged like a question. A run with no record is charged everything set aside for it.
+
+## Where the records live
+
+The project’s repo shows its purpose, finish lines, specs, tests, pull requests and the judge’s reasons. A separate private repo holds limits, budgets, claims and spending, and agents can’t open it.
+
+## Starting values
+
+These are guesses. The owner replaces them with what the first epics record.
+
+| Rule | Starting value |
+| --- | --- |
+| Epics open at once | 3, plus upkeep |
+| Tries for each task | 2, the second by a new builder |
+| Changes in one batch | Up to 5 |
+| Random checks after merging | 3 a week |
+| A run that goes silent | Loses its claim after 60 minutes |
+| Small bug fixes inside one task | 2, each using at most a fifth of the task’s budget |
+| Maintenance | Once a week, and before each release |
+| Bugs still waiting | Checked again after two releases or 60 days, whichever comes first |
+| Most confirmed bugs waiting | 20, then new epics wait |
+| Recent costs | The shortest of 7, 14 or 30 days that holds 20 finished tasks of a size |
+
+Limits in money and minutes are set in the private repo, not here.
+
+## Out of scope
+
+- Issue tracking, status labels and dashboards beyond what GitHub already does, apart from the claim and spending records
+- Building and deploying releases, apart from what holds one and the list of known bugs
+- Rewriting build and review steps that Adept already does well. The merge step is the exception
+- Choosing goals for the owner
+
+## How to tell it’s working
+
+- For any merged change, the records show its epic, what it cost and the owner’s time charged to it.
+- Some requests are refused, and the owner agrees with the refusals.
+- No epic passes its budget and stays open.
+- Each epic shows time spent on its outcome apart from time spent on the tests, tools and process around it.
+- If Warpurse’s own goal isn’t met by its review date and the owner doesn’t renew it, Warpurse is retired. That date is set when the trial starts.
+
+## Trial
+
+The first epic runs as a trial on one project, after the owner picks it. Its limits are kept with the other budgets, in the private repo.
