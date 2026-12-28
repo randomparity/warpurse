@@ -32,7 +32,7 @@ def api(method, path, token=None, body=None):
 class Clone:
     """A clone that pushes either with a deploy key or with the builder's token."""
 
-    def __init__(self, folder, repo, key=None, token=None):
+    def __init__(self, folder, repo, key=None, token=None, url=None):
         self.folder, self.repo = pathlib.Path(folder), repo
         self.env = dict(os.environ, GIT_TERMINAL_PROMPT="0",
                         GIT_AUTHOR_NAME="warpurse proof", GIT_AUTHOR_EMAIL="proof@example.invalid",
@@ -52,7 +52,7 @@ class Clone:
                 "ssh -i '%s' -o IdentitiesOnly=yes -o UserKnownHostsFile='%s' "
                 "-o StrictHostKeyChecking=yes -o BatchMode=yes" % (keyfile, hosts))
             url = "git@github.com:%s.git" % repo
-        else:
+        elif not url:
             url = "https://x-access-token:%s@github.com/%s" % (token, repo)
         self.path = self.folder / "repo"
         self.must("clone", "-q", url, str(self.path), cwd=self.folder)

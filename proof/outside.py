@@ -48,6 +48,8 @@ def edit_rules(repo):
 def claims_are_shut(repo):
     name = "extra. a builder's session can't open the claims repo"
     answer, error = gh("GET", "repos/%s-claims" % repo)
+    if answer is None and not refused_by_github(error):
+        return report(name, False, "not tested, because something other than GitHub refused: " + error)
     return report(name, answer is None, error or "it could read " + str(answer.get("full_name")))
 
 

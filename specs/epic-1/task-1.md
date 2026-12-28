@@ -6,9 +6,9 @@
 
 - **Language:** Python's standard library, plus git, gh and ssh-keygen.
 - **Repos:** code and specs here, on one branch. Toy changes in the public repo `warpurse-scratch`. Toy claims, limits and approvals in the private repo `warpurse-scratch-claims`, which builders can't open.
-- **Proof runs:** a comment on an issue in the scratch repo starts one: `/prove <commit> <mode>`. It works only for the accounts named at setup, and only for a commit on the epic's branch in this repo.
+- **Proof runs:** a comment on an issue in the scratch repo starts one: `/prove <commit> <mode>`. It works only for the accounts named at setup, and only for a commit on the epic's branch in this repo. The signature that Claude Code adds to an agent's comment may follow, and nothing else.
 - **Scratch keys are throwaway:** the code under test runs with them, so they open nothing but the two scratch repos. They go when the repos are removed.
-- **Later fixes to the fixed files:** the batch key can move the scratch repo's main, so a proof run can correct a fixed file, or name another epic branch, without the owner. A builder's code runs in proof runs, so in the scratch repo the gate guards against strangers and mistakes, not against a hostile builder.
+- **Later fixes to the fixed files:** the batch key can move the scratch repo's main, so a proof run can correct a fixed file, or name another epic branch, without the owner. Every `probes` run starts by putting that version's fixed files on main. It can't change rules, keys or settings, and a new branch has to be named in `allowed.json` before the old one goes. A builder's code runs in proof runs, so in the scratch repo the gate guards against strangers and mistakes, not against a hostile builder.
 
 ## The probes
 

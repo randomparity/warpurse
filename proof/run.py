@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import sys
 
-from proof import probes
+from proof import install, probes
 from proof.github import say
 
 
@@ -17,6 +17,7 @@ def main():
     if machine:
         say("the probes need one machine, so this one has nothing to do")
         return 0
+    install.main()  # first, so a wrong fixed file can be corrected even when a probe breaks
     return 0 if probes.main() else 1
 
 
