@@ -1,4 +1,4 @@
-"""Claims a task so that only one run gets it. The spec is in specs/epic-2/tasks.md."""
+"""Claims a task so that only one run gets it. The spec is in specs/epic-3/tasks.md."""
 
 import argparse
 import json
@@ -10,6 +10,7 @@ import secrets
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 LIMIT, STEP = 90, 20  # seconds for the whole command, and for one git command
@@ -39,44 +40,60 @@ def clone(text):
     return pathlib.Path(text).resolve()
 
 
-def git(folder, end, *args):
-    """Run git, print what it says, and raise unless it succeeded. After too long it's killed with all it started."""
+def git(folder, end, *args, put=None, **more):
+    """Run git and return its output, or raise if it failed. After too long it's killed with all it started."""
     left = end - time.monotonic()
     if left <= 0:
         raise GaveUp("no clear answer in %d seconds" % LIMIT)
     env = {name: value for name, value in os.environ.items() if name not in STRAY}
-    env.update(LC_ALL="C", GIT_DIR=str(folder / ".git"), GIT_WORK_TREE=str(folder))  # or git may pick another folder
-    child = subprocess.Popen(["git", *SETTINGS, *args], cwd=folder, env=env, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+    env.update(more, LC_ALL="C", GIT_DIR=str(folder / ".git"), GIT_WORK_TREE=str(folder))  # or git may pick another
+    child = subprocess.Popen(["git", *SETTINGS, *args], cwd=folder, env=env, stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
                              start_new_session=True)
     try:
-        said = child.communicate(timeout=min(STEP, left))[0]
+        said, warned = child.communicate(put, timeout=min(STEP, left))
     except subprocess.TimeoutExpired:
         os.killpg(child.pid, signal.SIGKILL)
         raise WentWrong("git took too long") from None
-    sys.stderr.write(said)
+    sys.stderr.write(warned)
     if child.returncode:
         raise WentWrong("git %s failed" % args[0])
+    return said.strip()
+
+
+def look(args, end):
+    """Fetch GitHub's main, and return its commit and the names of the task's files there."""
+    git(args.records, end, "fetch", "-q", "origin", "refs/heads/main")
+    main = git(args.records, end, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
+    task = "%s/%s/%s/" % (args.project, args.epic, args.task)
+    paths = git(args.records, end, "ls-tree", "--name-only", main, "--", task).splitlines()
+    return main, [path.removeprefix(task) for path in paths]
+
+
+def push(args, end, main, file, record):
+    """Add one record to the task, right on top of main. The clone's own index may hold work, so this uses another."""
+    task = "%s/%s/%s" % (args.project, args.epic, args.task)
+    blob = git(args.records, end, "hash-object", "-w", "--stdin", put=json.dumps(record) + "\n")
+    with tempfile.TemporaryDirectory() as folder:
+        index = {"GIT_INDEX_FILE": folder + "/index"}
+        git(args.records, end, "read-tree", main, **index)
+        git(args.records, end, "update-index", "--add", "--cacheinfo", "100644,%s,%s/%s" % (blob, task, file), **index)
+        tree = git(args.records, end, "write-tree", **index)
+    commit = git(args.records, end, "commit-tree", "-p", main, "-m", "%s %s" % (args.command, task), tree)
+    git(args.records, end, "push", "origin", commit + ":refs/heads/main")
 
 
 def look_and_push(args, token, end):
     """Return the exit code and answer. A push that didn't end well proves nothing, so it raises WentWrong."""
-    task = args.records / args.project / args.epic / args.task
-    mine = task / ("claimed-%s.json" % token)
-    git(args.records, end, "fetch", "-q", "origin", "refs/heads/main")
-    git(args.records, end, "reset", "-q", "--hard", "FETCH_HEAD")
-    git(args.records, end, "clean", "-ffdqx")
-    if not (task / "task.json").exists():
+    main, files = look(args, end)
+    mine = "claimed-%s.json" % token
+    if "task.json" not in files:
         return 1, {"error": "no such task"}
-    if mine.exists():  # an earlier push did arrive
+    if mine in files:  # an earlier push did arrive
         return 0, {"claim": token}
-    if any(task.glob("claimed-*.json")):
+    if any(file.startswith("claimed-") for file in files):
         return 3, {"refused": "taken"}
-    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    mine.write_text(json.dumps({"at": at, "agent": args.agent}) + "\n")
-    git(args.records, end, "add", "-f", "--", str(mine.relative_to(args.records)))
-    git(args.records, end, "commit", "-q", "-m", "claim %s/%s/%s" % (args.project, args.epic, args.task))
-    git(args.records, end, "push", "origin", "HEAD:refs/heads/main")
+    push(args, end, main, mine, {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "agent": args.agent})
     return 0, {"claim": token}
 
 
