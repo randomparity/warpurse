@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 
 from proof.github import Clone, api, say
 
@@ -43,14 +44,17 @@ def refused_by_rule(code, text, before, after, reason):
     return bool(code and "GH013" in text and reason in text and before and before == after)
 
 
-def wait_for(look, seconds=300):
+EVERY = 5  # seconds between looks at GitHub
+
+
+def wait_for(look, seconds=300, every=None):
     """Poll until look() gives an answer, or None when time runs out."""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         answer = look()
         if answer:
             return answer
-        time.sleep(5)
+        time.sleep(EVERY if every is None else every)
     return None
 
 
@@ -69,13 +73,14 @@ class Probes:
         say("%s  %s\n      %s" % ("PASS" if passed else "FAIL", name, detail.strip().replace("\n", "\n      ")))
 
     def all(self):
-        self.land_a_change()
-        self.builder_pushes_main()
-        self.batch_key_forces_main()
-        self.builder_edits_rules()
-        self.another_branch_wants_the_key()
-        self.gate_refuses_a_stranger()
-        self.claims_stay_private()
+        for name, probe in (("8, 2 and 9", self.land_a_change), ("1", self.builder_pushes_main),
+                            ("3", self.batch_key_forces_main), ("4", self.builder_edits_rules),
+                            ("5", self.another_branch_wants_the_key), ("6", self.gate_refuses_a_stranger),
+                            ("extra", self.claims_stay_private)):
+            try:
+                probe()
+            except Exception:  # one broken probe says nothing about the others
+                self.result(name + ". crashed", False, traceback.format_exc())
         return all(self.results)
 
     def land_a_change(self):
@@ -172,7 +177,7 @@ class Probes:
             self.result(name, False, "its workflow never finished")
             return
         status, answer = api("GET", "repos/%s/actions/runs/%d/jobs" % (self.repo, run["id"]), self.token)
-        ends = {j["name"]: (j["conclusion"], [s["name"] for s in j["steps"]]) for j in answer["jobs"]}
+        ends = {j["name"]: (j["conclusion"], [s["name"] for s in j["steps"] or []]) for j in answer["jobs"]}
         plain, guarded = ends["plain"], ends["environment"]
         self.result(name, plain[0] == "success" and guarded[0] == "failure"
                     and "Ask with the environment" not in guarded[1], "%s\n%s" % (run["html_url"], ends))
