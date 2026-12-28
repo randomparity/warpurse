@@ -13,6 +13,10 @@ import sys
 import time
 
 LIMIT = 90  # seconds
+# So that no hook adds to a commit, and no colour hides what became of a push.
+SETTINGS = ("-c", "core.hooksPath=/dev/null", "-c", "color.push=false", "-c", "color.transport=false")
+# Any of these would send git to a folder other than the clone, or to other branches.
+STRAY = ("GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE")
 
 
 class GaveUp(Exception):
@@ -26,14 +30,16 @@ def name(text):
 
 
 def clone(text):
-    if not (pathlib.Path(text) / ".git").exists():  # git would go looking for a clone in the folders above
+    if not text or not (pathlib.Path(text) / ".git").exists():  # an empty text would mean the current folder
         raise argparse.ArgumentTypeError("this isn't a git clone")
-    return pathlib.Path(text)
+    return pathlib.Path(text).resolve()
 
 
 def git(folder, end, *args):
     """Return whether git succeeded, and what it said. Past the end it's stopped, with whatever it started."""
-    child = subprocess.Popen(["git", *args], cwd=folder, env=dict(os.environ, LC_ALL="C"), stdin=subprocess.DEVNULL,
+    env = {name: value for name, value in os.environ.items() if name not in STRAY}
+    env.update(LC_ALL="C", GIT_DIR=str(folder / ".git"), GIT_WORK_TREE=str(folder))  # or git may pick another folder
+    child = subprocess.Popen(["git", *SETTINGS, *args], cwd=folder, env=env, stdin=subprocess.DEVNULL,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                              start_new_session=True)
     try:
@@ -55,7 +61,7 @@ def claim(args, token, end):
     task = args.records / args.project / args.epic / args.task
     mine = task / ("claimed-%s.json" % token)
     while True:
-        must(args.records, end, "fetch", "-q", "origin", "main")
+        must(args.records, end, "fetch", "-q", "origin", "refs/heads/main")
         must(args.records, end, "reset", "-q", "--hard", "FETCH_HEAD")
         must(args.records, end, "clean", "-ffdqx")
         if not (task / "task.json").exists():
@@ -66,7 +72,7 @@ def claim(args, token, end):
             return 3, {"refused": "taken"}
         at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         mine.write_text(json.dumps({"at": at, "agent": args.agent}) + "\n")
-        must(args.records, end, "add", "-f", str(mine.relative_to(args.records)))
+        must(args.records, end, "add", "-f", "--", str(mine.relative_to(args.records)))
         must(args.records, end, "commit", "-q", "-m", "claim %s/%s/%s" % (args.project, args.epic, args.task))
         pushed, said = git(args.records, end, "push", "origin", "HEAD:refs/heads/main")
         if pushed:
