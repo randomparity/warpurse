@@ -99,6 +99,27 @@ class FirstRun(Base):
         self.setup_ok()
         self.assertNotEqual(self.gh.repos[PUBLIC]["files"]["gate.py"], b"old\n")
         self.assertTrue(all(r["enforcement"] == "active" for r in self.gh.repos[PUBLIC]["rulesets"]))
+        self.assertFalse(self.gh.history_rule_off)
+
+    def test_only_the_named_files_are_put_there(self):
+        self.setup_ok()
+        self.assertEqual(set(self.gh.repos[PUBLIC]["files"]), {
+            "README.md", ".github/workflows/tests.yml", ".github/workflows/proof.yml", "gate.py",
+            "allowed.json", "toy/test_start.py"})
+
+    def test_a_default_branch_with_another_name_is_renamed_also_after_a_half_done_run(self):
+        self.gh.default_branch = "master"
+        self.gh.fail_on = ("POST", "rename")
+        self.assertNotEqual(self.run_script(setup), 0)
+        self.gh.fail_on = None
+        self.setup_ok()
+        self.assertEqual({r["default_branch"] for r in self.gh.repos.values()}, {"main"})
+
+    def test_it_says_what_the_owner_has_to_know(self):
+        with mock.patch.dict(os.environ, {"GH_TOKEN": "x"}):
+            self.setup_ok()
+        for words in ("Only select repositories", "don't revoke", "GH_TOKEN"):
+            self.assertIn(words, self.output)
 
     def test_an_extra_branch_policy_is_removed(self):
         self.setup_ok()
@@ -116,6 +137,26 @@ class Refusals(Base):
                 self.assertNotEqual(self.run_script(setup), 0)
                 self.assertEqual(self.gh.changes, [])
                 self.assertIn(name, self.output)
+
+    def test_a_renamed_repo_is_left_alone_by_both_scripts(self):
+        self.setup_ok()
+        self.gh.repos["dave/real-work"] = self.gh.repos.pop(PUBLIC)
+        self.gh.moved[PUBLIC] = "dave/real-work"
+        self.gh.changes.clear()
+        self.assertNotEqual(self.run_script(setup), 0)
+        self.assertNotEqual(self.run_script(remove, answer="delete"), 0)
+        self.assertEqual(self.gh.changes, [])
+
+    def test_an_error_other_than_not_found_is_not_taken_for_a_free_name(self):
+        self.gh.fail_on = ("GET", "repos/dave/warpurse-scratch$")
+        self.assertNotEqual(self.run_script(setup), 0)
+        self.assertEqual(self.gh.changes, [])
+
+    def test_a_missing_ssh_keygen_stops_it_before_any_change(self):
+        with mock.patch.object(setup.shutil, "which", return_value=None):
+            self.assertNotEqual(self.run_script(setup), 0)
+        self.assertEqual(self.gh.changes, [])
+        self.assertIn("ssh-keygen", self.output)
 
     def test_a_public_claims_repo_stops_it(self):
         self.gh.add_repo(CLAIMS, setup.MARKER, private=False)
@@ -162,6 +203,76 @@ class Failures(Base):
                 self.assertEqual(os.listdir(self.tmp.name), [])
                 self.assertNotIn("PRIVATE KEY", self.output)
 
+    def test_a_short_outage_does_not_leave_the_rule_off(self):
+        self.setup_ok()
+        self.gh.repos[PUBLIC]["files"]["gate.py"] = b"old\n"
+        real, failures = self.gh.api, []
+
+        def outage(method, path, body=None):
+            if path.endswith("contents/gate.py") and method == "PUT" or 0 < len(failures) < 4:
+                failures.append(path)
+                raise setup.GhError(None, "no route to host")
+            return real(method, path, body)
+
+        self.gh.api = outage
+        self.assertNotEqual(self.run_script(setup), 0)
+        self.assertEqual([r["enforcement"] for r in self.gh.repos[PUBLIC]["rulesets"]], ["active", "active"])
+
+    def test_a_long_outage_is_reported_as_an_open_main(self):
+        self.setup_ok()
+        self.gh.repos[PUBLIC]["files"]["gate.py"] = b"old\n"
+        real, down = self.gh.api, []
+
+        def outage(method, path, body=None):
+            if down or path.endswith("contents/gate.py") and method == "PUT":
+                down.append(path)
+                raise setup.GhError(None, "no route to host")
+            return real(method, path, body)
+
+        self.gh.api = outage
+        self.assertNotEqual(self.run_script(setup), 0)
+        self.assertIn("isn't protected", self.output)
+
+    def test_each_part_of_the_state_is_read_back(self):
+        def spoil(change):
+            self.gh = FakeGitHub()
+            real = self.gh.secret
+
+            def last_step(repo, env, name, value):
+                real(repo, env, name, value)
+                if name == "CLAIMS_KEY":
+                    self.gh.fail_on = None
+                    self.spoiled = change
+            self.gh.secret = last_step
+            real_api = self.gh.api
+
+            def api(method, path, body=None):
+                if self.spoiled and method == "GET":
+                    self.spoiled(self.gh.repos[PUBLIC], self.gh.repos[CLAIMS])
+                return real_api(method, path, body)
+            self.gh.api = api
+
+        def proof(public):
+            return public["environments"]["proof"]
+
+        changes = {
+            "visibility": lambda p, c: c.update(private=False),
+            "main branch": lambda p, c: p.update(default_branch="master"),
+            "write keys": lambda p, c: p.update(keys=p["keys"][:1] * 2),
+            "gate.py": lambda p, c: p["files"].update({"gate.py": b"other"}),
+            "stored keys": lambda p, c: proof(p)["secrets"].pop("BATCH_KEY", None),
+            "which branches": lambda p, c: proof(p).update(policies=[{"id": 1, "name": "main"}, {"id": 2, "name": "*"}]),
+            "workflow's token": lambda p, c: p["workflow"].update(can_approve_pull_request_reviews=False),
+            "deploy keys move main": lambda p, c: p["rulesets"][0].update(
+                bypass_actors=[{"actor_type": "RepositoryRole"}]),
+        }
+        for words, change in changes.items():
+            with self.subTest(words):
+                self.spoiled = None
+                spoil(change)
+                self.assertNotEqual(self.run_script(setup), 0)
+                self.assertIn(words, self.output)
+
     def test_it_reports_a_state_that_does_not_match(self):
         real = self.gh.api
 
@@ -190,6 +301,13 @@ class Remove(Base):
         self.assertNotEqual(self.run_script(remove, answer="delete"), 0)
         self.assertEqual(self.gh.changes, [])
         self.assertEqual(len(self.gh.repos), 2)
+
+    def test_missing_rights_stop_it(self):
+        self.setup_ok()
+        self.gh.scope_list = {"repo", "workflow"}
+        self.assertNotEqual(self.run_script(remove, answer="delete"), 0)
+        self.assertEqual(len(self.gh.repos), 2)
+        self.assertIn("-s delete_repo", self.output)
 
     def test_finishes_a_half_done_removal(self):
         self.setup_ok()
@@ -225,8 +343,20 @@ class RealGh(unittest.TestCase):
     def test_a_secret_goes_in_on_stdin_only(self):
         gh = self.stub('echo "$@" > "$(dirname "$0")/args"; cat > "$(dirname "$0")/stdin"\n')
         gh.secret("a/b", "proof", "BATCH_KEY", "s3cret\n")
-        self.assertNotIn("s3cret", pathlib.Path(self.folder, "args").read_text())
+        self.assertEqual(pathlib.Path(self.folder, "args").read_text().split(),
+                         ["secret", "set", "BATCH_KEY", "--repo", "a/b", "--env", "proof"])
         self.assertEqual(pathlib.Path(self.folder, "stdin").read_text(), "s3cret\n")
+
+    def test_a_failed_secret_is_not_repeated_in_the_error(self):
+        gh = self.stub("cat > /dev/null; echo broken >&2; exit 1\n")
+        with self.assertRaises(setup.GhError) as caught:
+            gh.secret("a/b", "proof", "BATCH_KEY", "s3cret\n")
+        self.assertNotIn("s3cret", str(caught.exception))
+
+    def test_it_only_ever_talks_to_github_com(self):
+        gh = self.stub('printf \'"%s"\' "$GH_HOST"\n')
+        with mock.patch.dict(os.environ, {"GH_HOST": "ghe.example.invalid"}):
+            self.assertEqual(gh.api("GET", "user"), "github.com")
 
     def test_scopes_come_from_the_header(self):
         gh = self.stub("printf 'HTTP/2.0 200 OK\\r\\nX-Oauth-Scopes: gist, repo, workflow\\r\\n\\r\\n{}'\n")

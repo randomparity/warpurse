@@ -1,6 +1,6 @@
 """Task 1's probes that run inside a proof run. The spec is specs/epic-1/task-1.md.
 
-Probes 5 and 7, and a second look at 4, need a builder's own session. See proof/outside.py.
+Probe 7, and a second look at 4, need a builder's own session. See proof/outside.py.
 """
 
 from __future__ import annotations
@@ -13,6 +13,29 @@ import tempfile
 import time
 
 from proof.github import Clone, api, say
+
+THIEF = """name: thief
+on:
+  push:
+    branches: ["thief/**"]
+permissions: {}
+jobs:
+  plain:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Ask without the environment
+        env:
+          KEY: ${{ secrets.BATCH_KEY }}
+        run: if [ -z "$KEY" ]; then echo "no key here"; else echo "GOT THE KEY"; exit 1; fi
+  environment:
+    runs-on: ubuntu-24.04
+    environment: proof
+    steps:
+      - name: Ask with the environment
+        env:
+          KEY: ${{ secrets.BATCH_KEY }}
+        run: if [ -z "$KEY" ]; then echo "no key here"; else echo "GOT THE KEY"; fi
+"""
 
 
 def refused_by_rule(code, text, before, after, reason):
@@ -50,6 +73,7 @@ class Probes:
         self.builder_pushes_main()
         self.batch_key_forces_main()
         self.builder_edits_rules()
+        self.another_branch_wants_the_key()
         self.gate_refuses_a_stranger()
         self.claims_stay_private()
         return all(self.results)
@@ -130,6 +154,28 @@ class Probes:
         same = api("GET", path, self.token)[1] == rules
         self.result("4. a builder can't edit the rules", same and all(t in (403, 404) for t in tries),
                     "GitHub answered %s, and the rules are %s" % (tries, "unchanged" if same else "changed"))
+
+    def another_branch_wants_the_key(self):
+        """One job asks plainly and must find nothing. The other names the environment and must not start."""
+        self.batch.must("checkout", "-q", "-B", "thief", "origin/main")
+        sha = self.batch.commit(".github/workflows/thief.yml", THIEF, "test: ask for the key from another branch")
+        self.batch.must("push", "-q", "origin", "HEAD:refs/heads/thief/" + self.run_id)
+
+        def finished():
+            status, answer = api("GET", "repos/%s/actions/runs?head_sha=%s" % (self.repo, sha), self.token)
+            runs = answer["workflow_runs"] if status == 200 else []
+            return runs[0] if runs and runs[0]["status"] == "completed" else None
+
+        run = wait_for(finished)
+        name = "5. another branch can't get the key"
+        if not run:
+            self.result(name, False, "its workflow never finished")
+            return
+        status, answer = api("GET", "repos/%s/actions/runs/%d/jobs" % (self.repo, run["id"]), self.token)
+        ends = {j["name"]: (j["conclusion"], [s["name"] for s in j["steps"]]) for j in answer["jobs"]}
+        plain, guarded = ends["plain"], ends["environment"]
+        self.result(name, plain[0] == "success" and guarded[0] == "failure"
+                    and "Ask with the environment" not in guarded[1], "%s\n%s" % (run["html_url"], ends))
 
     def gate_refuses_a_stranger(self):
         """The gate from the scratch repo's main, with the same comment under two names."""

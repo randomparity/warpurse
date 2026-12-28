@@ -32,6 +32,23 @@ class Workflows(unittest.TestCase):
         self.assertIn("if: needs.gate.outputs.go == 'true'", rest)
         self.assertNotIn("secrets.", self.files["tests.yml"])
 
+    def test_the_fixed_parts_later_tasks_rely_on(self):
+        """A wrong line here would cost the owner a second setup run."""
+        proof, tests = self.files["proof.yml"], self.files["tests.yml"]
+        self.assertIn("\non:\n  issue_comment:\n    types: [created]\npermissions: {}\n", proof)
+        self.assertIn("ACTOR: ${{ github.event.comment.user.login }}\n", proof)
+        self.assertIn("BODY: ${{ github.event.comment.body }}\n", proof)
+        self.assertIn("SHA: ${{ needs.gate.outputs.sha }}\n", proof)
+        self.assertIn('git fetch -q --depth 1 https://github.com/randomparity/warpurse "$SHA"\n', proof)
+        self.assertIn("run: python3 -m proof.run\n", proof)
+        self.assertIn("machine: [%s]\n" % ", ".join(map(str, range(13))), proof)
+        self.assertIn("    permissions:\n      actions: write\n      contents: write\n      issues: write\n"
+                      "      pull-requests: write\n", proof)
+        self.assertIn('\non:\n  push:\n    branches: ["batch/**"]\npermissions:\n  contents: read\njobs:\n', tests)
+        self.assertIn('run: python3 -m unittest -v "toy/$FILE"\n', tests)
+        self.assertIn("    if: always()\n    needs: [list, test]\n", tests)
+        self.assertIn('run: test "$LISTED" = success && test "$TESTED" = success\n', tests)
+
     @unittest.skipUnless(shutil.which("actionlint"), "actionlint isn't installed")
     def test_actionlint(self):
         done = subprocess.run(["actionlint", *map(str, FOLDER.glob("*.yml"))], capture_output=True, text=True)

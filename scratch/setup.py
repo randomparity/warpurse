@@ -12,6 +12,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,9 @@ PUBLIC_NAME, CLAIMS_NAME = "warpurse-scratch", "warpurse-scratch-claims"
 SOURCE_REPO, EPIC_BRANCH = "randomparity/warpurse", "claude/project-thread-lvg07t"
 KEY_TITLE = "warpurse scratch key"
 FILES = pathlib.Path(__file__).resolve().parent / "files"
-PAUSE = 3  # seconds between looks, because GitHub can take a moment to show a change
+FILE_NAMES = ["README.md", "gate.py", "toy/test_start.py",
+              ".github/workflows/tests.yml", ".github/workflows/proof.yml"]
+PAUSE = 5  # seconds between looks, because GitHub can take a moment to show a change
 UPDATE_RULE, HISTORY_RULE = "warpurse: only deploy keys move main", "warpurse: main keeps its history"
 
 
@@ -45,8 +48,10 @@ class Gh:
         self.command = command
 
     def _run(self, args, stdin=None):
+        # A sign-in to a company's own GitHub server, or GH_HOST, must never receive any of this.
+        env = dict(os.environ, GH_HOST="github.com")
         try:
-            return subprocess.run([self.command, *args], input=stdin, capture_output=True, text=True)
+            return subprocess.run([self.command, *args], input=stdin, capture_output=True, text=True, env=env)
         except FileNotFoundError:
             raise Stop("gh isn't installed. Get it from https://cli.github.com and run: gh auth login")
 
@@ -97,6 +102,9 @@ def owned_repo(gh, name, private):
     repo = find(gh, "repos/" + name)
     if repo is None:
         return None
+    if repo["full_name"].lower() != name.lower():
+        raise Stop("%s was renamed to %s, so it may hold real work now. Nothing was touched."
+                   % (name, repo["full_name"]))
     if repo["description"] != MARKER or repo["private"] != private:
         raise Stop("%s already exists and this script didn't make it, or it was changed since. "
                    "Nothing was touched." % name)
@@ -120,8 +128,7 @@ def wanted_rulesets():
 
 
 def wanted_files(accounts):
-    files = {str(p.relative_to(FILES).as_posix()): p.read_bytes()
-             for p in sorted(FILES.rglob("*")) if p.is_file() and "__pycache__" not in p.parts}
+    files = {name: (FILES / name).read_bytes() for name in FILE_NAMES}
     allowed = {"accounts": accounts, "repo": SOURCE_REPO, "branch": EPIC_BRANCH}
     files["allowed.json"] = (json.dumps(allowed, indent=2) + "\n").encode()
     return files
@@ -130,6 +137,10 @@ def wanted_files(accounts):
 def make_repo(gh, name, private):
     gh.api("POST", "user/repos", {"name": name.split("/")[1], "description": MARKER, "private": private,
                                   "auto_init": True, "has_wiki": False, "has_projects": False})
+
+
+def use_main(gh, name):
+    """Some accounts start new repos on another branch name."""
     branch = gh.api("GET", "repos/" + name)["default_branch"]
     if branch != "main":
         gh.api("POST", "repos/%s/branches/%s/rename" % (name, branch), {"new_name": "main"})
@@ -179,7 +190,19 @@ def put_files(gh, repo, files):
                 body["sha"] = sha
             gh.api("PUT", "repos/%s/contents/%s" % (repo, path), body)
     finally:
-        put_rulesets(gh, repo, "active")
+        switch_rules_on(gh, repo)
+
+
+def switch_rules_on(gh, repo):
+    for _ in range(12):
+        try:
+            put_rulesets(gh, repo, "active")
+            return
+        except GhError as error:
+            problem = error
+        time.sleep(PAUSE)
+    raise Stop("%s's main isn't protected right now, because GitHub didn't take the rule back: %s\n"
+               "Run this again when GitHub can be reached." % (repo, problem))
 
 
 def put_environment(gh, repo):
@@ -231,6 +254,9 @@ def differences(gh, public, claims, files):
             r["type"] for r in ruleset["rules"])
         if not same:
             wrong.append("the rule \"%s\"" % ruleset["name"])
+    workflow = gh.api("GET", "repos/%s/actions/permissions/workflow" % public)
+    if workflow["default_workflow_permissions"] != "read" or not workflow["can_approve_pull_request_reviews"]:
+        wrong.append("what a workflow's token may do")
     path = "repos/%s/environments/proof" % public
     policy = (find(gh, path) or {}).get("deployment_branch_policy") or {}
     names = [p["name"] for p in gh.api("GET", path + "/deployment-branch-policies")["branch_policies"]]
@@ -242,6 +268,8 @@ def differences(gh, public, claims, files):
 
 
 def set_up(gh, ask, assume_yes):
+    if not shutil.which("ssh-keygen"):
+        raise Stop("ssh-keygen isn't installed. It comes with OpenSSH. Nothing was changed.")
     need_scopes(gh, ["repo", "workflow"])
     login = gh.api("GET", "user")["login"]
     public, claims = "%s/%s" % (login, PUBLIC_NAME), "%s/%s" % (login, CLAIMS_NAME)
@@ -257,12 +285,19 @@ def set_up(gh, ask, assume_yes):
     print("  %s, private: toy claims" % claims)
     print("  one new write key for each, stored as secrets of the public repo")
     print("Commits on %s in %s will be able to use those two keys." % (EPIC_BRANCH, SOURCE_REPO))
+    print("Keys made with a sign-in can stop working when that sign-in ends, so don't revoke gh's access "
+          "or sign out on GitHub's side before the epic is over.")
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        if os.environ.get(name):
+            print("Warning: gh is using the token in %s. If it expires before the epic is over, unset it "
+                  "and use gh auth login instead." % name)
     if not assume_yes and ask("Type yes to go on: ").strip() != "yes":
         raise Stop("Stopped. Nothing was changed.")
 
     for name, private in ((public, False), (claims, True)):
         if have[name] is None:
             make_repo(gh, name, private)
+        use_main(gh, name)
     gh.api("PUT", "repos/%s/actions/permissions" % claims, {"enabled": False})
     gh.api("PUT", "repos/%s/actions/permissions" % public, {"enabled": True, "allowed_actions": "local_only"})
     gh.api("PUT", "repos/%s/actions/permissions/workflow" % public,
@@ -273,7 +308,7 @@ def set_up(gh, ask, assume_yes):
     put_key(gh, public, public, "BATCH_KEY")
     put_key(gh, claims, public, "CLAIMS_KEY")
 
-    for _ in range(4):
+    for _ in range(12):
         wrong = differences(gh, public, claims, files)
         if not wrong:
             break
@@ -282,8 +317,9 @@ def set_up(gh, ask, assume_yes):
         raise Stop("GitHub doesn't match what was asked for: %s. Run this again, and if it still "
                    "says so, tell Claude." % "; ".join(wrong))
     print("\nReady. GitHub holds everything as asked.")
-    print("Next, give Claude's GitHub app access to %s, and not to %s:" % (PUBLIC_NAME, CLAIMS_NAME))
-    print("  https://github.com/settings/installations")
+    print("Next, open https://github.com/settings/installations and configure Claude:")
+    print("  choose \"Only select repositories\", keep the ones you use, and add %s" % PUBLIC_NAME)
+    print("  leave out %s. With \"All repositories\", agents could open it" % CLAIMS_NAME)
     print("To remove all of this later: python3 scratch/remove.py")
 
 

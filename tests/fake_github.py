@@ -16,7 +16,9 @@ class FakeGitHub:
         self.repos = {}
         self.changes = []
         self.fail_on = None  # (method, regex): the call that breaks
-        self.update_rule_when_writing = []
+        self.default_branch = "main"
+        self.moved = {}  # an old name and the repo it now leads to
+        self.history_rule_off = False
         self._id = 0
 
     def scopes(self):
@@ -33,7 +35,7 @@ class FakeGitHub:
 
     def add_repo(self, name, description, private=False):
         self.repos[name] = {
-            "description": description, "private": private, "default_branch": "main",
+            "description": description, "private": private, "default_branch": self.default_branch,
             "files": {"README.md": b"# x\n"}, "rulesets": [], "keys": [], "environments": {},
             "actions": {"enabled": True, "allowed_actions": "all"},
             "workflow": {"default_workflow_permissions": "write", "can_approve_pull_request_reviews": False},
@@ -55,7 +57,7 @@ class FakeGitHub:
             self.add_repo(full, body["description"], body["private"])
             return {"full_name": full}
         m = re.fullmatch(r"repos/([^/]+/[^/]+)(?:/(.*))?", path)
-        name, rest = m.group(1), m.group(2) or ""
+        name, rest = self.moved.get(m.group(1), m.group(1)), m.group(2) or ""
         if name not in self.repos:
             raise GhError(404, "Not Found")
         repo = self.repos[name]
@@ -77,13 +79,18 @@ class FakeGitHub:
                     raise GhError(404, "Not Found")
                 data = repo["files"][path]
                 return {"sha": str(hash(data)), "content": base64.encodebytes(data).decode()}
-            self.update_rule_when_writing.append(self._update_rule_active(repo))
             if self._update_rule_active(repo):
                 raise GhError(409, "Repository rule violations found")
             if path in repo["files"] and body.get("sha") != str(hash(repo["files"][path])):
                 raise GhError(409, "sha does not match")
             repo["files"][path] = base64.b64decode(body["content"])
             return {}
+        if rest.startswith("branches/") and rest.endswith("/rename"):
+            repo["default_branch"] = body["new_name"]
+            return {}
+        if method in ("POST", "PUT") and rest.startswith("rulesets"):
+            if body["enforcement"] != "active" and any(r["type"] != "update" for r in body["rules"]):
+                self.history_rule_off = True
         if rest == "rulesets":
             if method == "GET":  # the list leaves out the details, as GitHub's does
                 return [{k: r[k] for k in ("id", "name", "enforcement")} for r in repo["rulesets"]]

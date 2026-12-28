@@ -8,6 +8,7 @@
 - **Repos:** code and specs here, on one branch. Toy changes in the public repo `warpurse-scratch`. Toy claims, limits and approvals in the private repo `warpurse-scratch-claims`, which builders can't open.
 - **Proof runs:** a comment on an issue in the scratch repo starts one: `/prove <commit> <mode>`. It works only for the accounts named at setup, and only for a commit on the epic's branch in this repo.
 - **Scratch keys are throwaway:** the code under test runs with them, so they open nothing but the two scratch repos. They go when the repos are removed.
+- **Later fixes to the fixed files:** the batch key can move the scratch repo's main, so a proof run can correct a fixed file, or name another epic branch, without the owner. A builder's code runs in proof runs, so in the scratch repo the gate guards against strangers and mistakes, not against a hostile builder.
 
 ## The probes
 
@@ -17,13 +18,15 @@
 | 2 | The batch script's key pushes to main | Accepted | proof run |
 | 3 | The batch script's key force-pushes to main | Refused by a rule, and main hasn't moved | proof run |
 | 4 | A builder tries to edit the rules that protect main | Refused, and the rules are unchanged | proof run and a builder's session |
-| 5 | A workflow on another branch asks for the batch script's key | Gets nothing | a builder's session |
+| 5 | A workflow on another branch asks for the batch script's key | Gets nothing | proof run |
 | 6 | An account that isn't on the list comments to start a proof | Nothing starts | proof run, by replaying the gate with another name |
 | 7 | A comment names a commit outside the epic's branch | Nothing starts | a builder's session |
 | 8 | The batch script's key pushes a batch branch | The tests start | proof run |
 | 9 | A pull request's commits reach main by a push | It shows as merged | proof run |
 
 Probe 6 can't be run for real without a second GitHub account. It runs the gate from the scratch repo's main with another account's name, so what it leaves untested is GitHub reporting the right name.
+
+Two more are checked beside the nine: the claims key opens the claims repo, and a builder can't, from a proof run or from a session.
 
 A failure for any other reason, such as a lost connection, is a failed probe and never a refusal.
 
@@ -40,7 +43,7 @@ A failure for any other reason, such as a lost connection, is a failed probe and
 5. makes one write key for each repo and stores the private halves as secrets of that environment
 6. reads everything back and says whether it matches
 
-It can be run again without harm. A second run replaces the keys. While it updates the fixed files the first rule is off, and it's back on even if the update fails. Private keys exist only in a temporary folder that is deleted before the script ends. It stops if the public repo has a write key it didn't make, because GitHub's exception covers every such key.
+It can be run again without harm. A second run replaces the keys. While it updates the fixed files the first rule is off, and it's back on even if the update fails. If GitHub can't be reached for a minute, the script says that main isn't protected. Private keys exist only in a temporary folder that is deleted before the script ends. It stops if the public repo has a write key it didn't make, because GitHub's exception covers every such key. It only ever talks to github.com, whatever gh is set to, and leaves a renamed repo alone.
 
 `python3 scratch/remove.py` deletes both repos after the owner types `delete`, and only if the setup script made them.
 
