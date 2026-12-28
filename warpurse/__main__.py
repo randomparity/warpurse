@@ -1,4 +1,5 @@
-"""Claims a task so that only one run gets it, and shows that the run is alive. The spec is in specs/epic-3/tasks.md."""
+"""Claims a task so that only one run gets it, shows that the run is alive, and finishes the task for good.
+The spec is in specs/epic-3/tasks.md."""
 
 import argparse
 import http.client
@@ -39,6 +40,12 @@ def name(text):
 def token(text):
     if not re.fullmatch("[a-z0-9]+", text):
         raise argparse.ArgumentTypeError("use the token that claim printed")
+    return text
+
+
+def sha(text):
+    if not re.fullmatch("[0-9a-f]{40}", text):
+        raise argparse.ArgumentTypeError("use the full commit, 40 lowercase hex characters")
     return text
 
 
@@ -126,8 +133,10 @@ def claim(args, new, end):
     mine = "claimed-%s.json" % new
     if "task.json" not in files:
         return 1, {"error": "no such task"}
-    if mine in files:  # an earlier push did arrive
+    if mine in files and "finished-%s.json" % new not in files:  # an earlier push did arrive
         return 0, {"claim": new}
+    if any(file.startswith("finished-") for file in files):
+        return 3, {"refused": "finished"}
     if any(file.startswith("claimed-") for file in files):
         return 3, {"refused": "taken"}
     push(args, end, main, mine, {"at": github_time(end), "agent": args.agent})
@@ -135,18 +144,28 @@ def claim(args, new, end):
 
 
 def alive(args, new, end):
+    return add_to_claim(args, end, "alive", "alive-%s-%s.json" % (args.claim, new), {})
+
+
+def finish(args, new, end):
+    return add_to_claim(args, end, "finished", "finished-%s.json" % args.claim, {"commit": args.commit})
+
+
+def add_to_claim(args, end, word, mine, details):
     main, files = look(args, end)
-    mine = "alive-%s-%s.json" % (args.claim, new)
     if "claimed-%s.json" % args.claim not in files:
         return 1, {"error": "no such claim"}
     if "ended-%s.json" % args.claim in files:
         return 3, {"refused": "ended"}
-    if mine in files:  # an earlier push did arrive
-        return 0, {"alive": args.claim}
+    if mine in files:  # an earlier push did arrive, or an earlier finish, which may hold another commit
+        path = "%s/%s/%s/%s" % (args.project, args.epic, args.task, mine)
+        record = json.loads(git(args.records, end, "cat-file", "blob", "%s:%s" % (main, path)))
+        if record.get("commit") == details.get("commit"):
+            return 0, {word: args.claim}
     if "finished-%s.json" % args.claim in files:
         return 3, {"refused": "finished"}
-    push(args, end, main, mine, {"at": github_time(end)})
-    return 0, {"alive": args.claim}
+    push(args, end, main, mine, {"at": github_time(end), **details})
+    return 0, {word: args.claim}
 
 
 def keep_trying(args, new, end):
@@ -162,13 +181,15 @@ def keep_trying(args, new, end):
 def main():
     parser = argparse.ArgumentParser(prog="warpurse")
     commands = parser.add_subparsers(dest="command", required=True)
-    for once, option, kind in (claim, "--agent", name), (alive, "--claim", token):
+    for once, options in ((claim, {"--agent": name}), (alive, {"--claim": token}),
+                          (finish, {"--claim": token, "--commit": sha})):
         command = commands.add_parser(once.__name__)
         command.set_defaults(once=once)
         command.add_argument("--records", type=clone, required=True)
         for part in ("--project", "--epic", "--task"):
             command.add_argument(part, type=name, required=True)
-        command.add_argument(option, type=kind, required=True)
+        for option, kind in options.items():
+            command.add_argument(option, type=kind, required=True)
     args, new = parser.parse_args(), secrets.token_hex(8)  # new names the record that this run adds
     try:
         code, answer = keep_trying(args, new, time.monotonic() + LIMIT)
