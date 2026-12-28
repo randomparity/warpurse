@@ -17,6 +17,12 @@ TRAPS = {  # scripts that the records repo runs, and each does its work once
     # In place of git-receive-pack, before it tells the command where main is.
     "land": ("land", '#!/bin/sh\ncd "$1" || exit\n[ -e sprung ] || { touch sprung; '
                      "git update-ref refs/heads/main refs/other/next; }\nexec git-receive-pack .\n"),
+    # The same for eight copies. Each one's first push waits until all eight have looked, so the record beats all.
+    "land on eight": ("land", '#!/bin/sh\ncd "$1" || exit\necho >> pushes\n'
+                              'while [ "$(wc -l < pushes)" -lt 8 ]; do sleep 0.1; done\n'
+                              'while [ "$(git rev-parse main)" = "$(git rev-parse refs/other/next^)" ]; do\n'
+                              'git update-ref refs/heads/main refs/other/next refs/other/next^; done\n'
+                              'touch sprung\nexec git-receive-pack .\n'),
     "drop before": ("hooks/pre-receive", KILL % "true"),
     "drop after": ("hooks/reference-transaction", KILL % '[ "$1" = committed ]')}
 
@@ -26,11 +32,13 @@ def stamp(seconds):
 
 
 class Clock(http.server.ThreadingHTTPServer):
-    """Tells the time as GitHub does: in the Date header, and an old time when an address is asked again."""
+    """Tells the time as GitHub does: in the Date header, and an old time when an address is asked again.
+    It can stand still."""
 
-    def __init__(self, ahead=0, silent=False):
+    def __init__(self, ahead=0, silent=False, still=False):
         super().__init__(("127.0.0.1", 0), Answer)
         self.ahead, self.silent, self.told, self.repeated = ahead, silent, {}, False
+        self.stopped = still and int(time.time()) + ahead
         self.address = "http://127.0.0.1:%d/robots.txt" % self.server_port
         threading.Thread(target=self.serve_forever, args=(0.05,), daemon=True).start()
 
@@ -39,7 +47,7 @@ class Clock(http.server.ThreadingHTTPServer):
         super().server_close()
 
     def now(self):
-        return time.time() + self.ahead
+        return self.stopped or time.time() + self.ahead
 
 
 class Answer(http.server.BaseHTTPRequestHandler):
@@ -93,22 +101,26 @@ class Records:
             self.git(self.clone, "config", "remote.origin.receivepack", "'%s'" % (self.hub / file))
             return self.plant(records, "refs/other/next")
 
-    def run(self, command, *options):
+    def run(self, command, *options, clone=None):
         """Run one command, and return its exit code, its answer and what else it said."""
-        words = [sys.executable, "-m", "warpurse", command, "--records", str(self.clone), "--project=toy", "--epic=e1",
-                 "--task=t1", *options]
+        words = [sys.executable, "-m", "warpurse", command, "--records", str(clone or self.clone), "--project=toy",
+                 "--epic=e1", "--task=t1", *options]
         try:
             ran = subprocess.run(words, cwd=ROOT, env=self.env, capture_output=True, text=True, timeout=LIMIT)
         except subprocess.TimeoutExpired:
             return None, "an endless run, stopped after %d seconds" % LIMIT, ""
         return ran.returncode, ran.stdout.strip(), ran.stderr
 
-    def added(self, since):
-        """What pushes did to the hub's files after a commit, on any branch, such as "A toy/e1/t1/task.json"."""
+    def commits(self, since):
+        """What each commit pushed after another one did to the hub's files, on any branch: a list for each."""
         if since not in self.git(self.hub, "rev-list", "main").split():
-            return "main lost a commit"
-        log = self.git(self.hub, "log", "--all", "--reverse", "-m", "--format=", "--name-status", "--not", since)
-        return log.replace("\t", " ")
+            return [["main lost a commit"]]
+        log = self.git(self.hub, "log", "--all", "--reverse", "-m", "--format=%x00", "--name-status", "--not", since)
+        return [commit.strip().replace("\t", " ").split("\n") for commit in log.split("\0")[1:]]
+
+    def added(self, since):
+        """The same as one text, such as "A toy/e1/t1/task.json"."""
+        return "\n".join(line for commit in self.commits(since) for line in commit)
 
     def read(self, path):
         return json.loads(self.git(self.hub, "show", "main:" + path))
