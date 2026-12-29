@@ -1,0 +1,116 @@
+{
+  "epic": "epic-6",
+  "title": "Takeover on main",
+  "outcome": "Main holds the commands that give a silent agent's task to exactly one other agent.",
+  "status": "met",
+  "closed_on": "2026-12-29",
+  "replaces": null,
+  "code": {
+    "on_main": true,
+    "merge": "6036a903ab1c43fc3fb449e0e19939fca857455f",
+    "pull_request": "https://github.com/randomparity/warpurse/pull/4",
+    "raced_as": "c90bcc583209ccd98b8edf83d1be2373df320835",
+    "file": "warpurse/__main__.py",
+    "blob": "73716455a8180ea5822f7c585356a75e3c4d7344"
+  },
+  "finish_line": [
+    {
+      "part": 1,
+      "what": "The command file on main is byte for byte the one that passed three takeover races in a row on GitHub",
+      "result": "met",
+      "runs": [
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52532306186",
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52532873516",
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52533450014"
+      ]
+    },
+    {
+      "part": 2,
+      "what": "Epic 4's bug-1 isn't in it, and a test that fails on 631e8c4 shows it",
+      "result": "met"
+    },
+    {
+      "part": 3,
+      "what": "The clone's own branches stay where they are, whatever its fetch setting maps GitHub's main to",
+      "result": "met"
+    },
+    {
+      "part": 4,
+      "what": "All ten test files of the commands pass on the merged main",
+      "result": "met"
+    },
+    {
+      "part": 5,
+      "what": "The README says what isn't ready",
+      "result": "met"
+    }
+  ],
+  "counted_by": "A judge who built nothing counted the races from every machine's own log and not from the program's verdict. Parts 2 to 5 were checked by judges before the merge, and by the planner on the merged main",
+  "tries": [
+    {
+      "task": 1,
+      "try": 1,
+      "result": "refused",
+      "why": "The new test missed a claim that also pushes a new branch to the records repo"
+    },
+    {
+      "task": 1,
+      "try": 2,
+      "result": "approved",
+      "commits": [
+        "f6b8f60",
+        "fb22ce8"
+      ]
+    }
+  ],
+  "proven_on_github": [
+    "Eight agents went for one silent agent's task in the same second, and exactly one got it, three times in a row, with the command file that is now on main"
+  ],
+  "unproven_on_github": [
+    "alive, finish, and the refusal of a finished task",
+    "A claim that isn't silent yet is left alone",
+    "The old agent acts in the same second as a takeover",
+    "Unusual Git settings, unpushed work and lost replies",
+    "That claim goes by GitHub's clock and not the machine's own. It ran with it, but the log can't show which one it read",
+    "A real hour of silence. The races planted records with old dates"
+  ],
+  "limits": [
+    "Nothing calls alive yet, so an agent that works for over an hour can lose its task to a takeover. The commands aren't ready for a real project",
+    "The commands need Git 2.29 or newer, by Git's release notes. Only 2.43 and the version on GitHub's machines ran them",
+    "A claim gives up where the time can't be read from github.com",
+    "A clone set up as a mirror, or one with a leftover lock on refs/remotes/origin/main, still ends in gave up"
+  ],
+  "known_bugs": [
+    {
+      "id": "bug-1",
+      "in": "warpurse/__main__.py",
+      "what": "With refs/remotes/origin/main made by hand into a symbolic ref to local main, the commands move local main off unpushed work. The reflog still has the commit",
+      "caused_by": "Older with the usual fetch setting. This epic, where the fetch setting stores GitHub's main under another name"
+    },
+    {
+      "id": "bug-2",
+      "in": "warpurse/__main__.py",
+      "what": "In a clone where Git can't store refs/remotes/origin/main, for example because refs/remotes/origin is itself a ref, the commands end in gave up. Nothing is claimed",
+      "caused_by": "This epic, for clones that don't use that name. Named in the plan"
+    },
+    {
+      "id": "bug-3",
+      "in": "warpurse/__main__.py",
+      "what": "An agent whose clone fetches from one repo and pushes to another can claim a task, but can't use alive or finish",
+      "caused_by": "Older design. It belongs with the next one"
+    },
+    {
+      "id": "bug-4",
+      "in": "warpurse/__main__.py",
+      "what": "Two agents whose clones push to different addresses, such as a fork, can both be told that they have one task",
+      "caused_by": "Older"
+    },
+    {
+      "id": "bug-5",
+      "in": "proof/checks.py on the branch claude/project-thread-lvg07t",
+      "what": "The race's list of records before and after leaves out the neighbouring project. Only the list of commits covers it",
+      "caused_by": "Older"
+    }
+  ],
+  "known_bugs_note": "New or named in this epic. The result files of epics 2 to 4 describe the others. Epic 4's bugs 1, 2, 4 and 5 are gone with the design that caused them, and its fetch-setting bug on main is fixed"
+}
