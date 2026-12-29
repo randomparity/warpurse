@@ -72,6 +72,38 @@ Every earlier test still passes, unchanged. Clone C fixes epic 3's known bug 3, 
 
 Every earlier test still passes, unchanged, apart from the refused one.
 
+## Task 3: fix what task 1's change broke
+
+Added on December 28, 2026. Task 1 passed, and its judge found five bugs that the change itself had caused, all in unusual setups that worked before. The charter fixes such bugs right away, so the owner added this task before the races.
+
+**Delivers:** the three commands work in these setups too, and everything that task 1 fixed stays fixed.
+
+| | The setup | Since task 1's change |
+| --- | --- | --- |
+| E | The variable `GIT_CONFIG` names the settings file of another clone, whose origin is another records repo with the same task | `claim` writes to the other repo and says it has the task |
+| F | A Git older than 2.31, which doesn't know `GIT_CONFIG_COUNT`. The test stands in for it with a `git` on the path that takes that variable away and runs the real one | The commands give up |
+| G | The clone's origin is kept in the file `.git/remotes/origin`, and not in its settings | The commands give up |
+| H | The path in origin's address has a byte that isn't UTF-8 | The commands give up |
+| I | Python is forced to ASCII, and the path in origin's address has an accented letter | The commands stop without a JSON answer |
+| J | The clone is 50 commits behind GitHub's `main`, which gains one more commit before each command | Each command downloads all the older commits again |
+
+**The test** runs `claim`, `alive` and `finish`, one after another, in each setup.
+
+**Right answer,** after each command: it succeeds, the clone's own records repo has that command's one new record and nothing else new, and every other repo is unchanged. In J, `alive` and `finish` download nothing that the clone was already sent. To make that possible, a command may keep its own note of GitHub's `main` in the clone, outside its branches and tags. If that note can't be written, the command carries on without it.
+
+**Wrong versions it must catch:**
+
+| | Wrong version | Setup |
+| --- | --- | --- |
+| 1 | It writes to the other repo, in any one of the three commands | E |
+| 2 | It gives up, in any one of the three commands | E, F, G and H |
+| 3 | It ends without a JSON answer, in any one of the three commands | I |
+| 4 | `alive` or `finish` downloads the 50 older commits again | J |
+| 5 | A leftover lock on its own note of GitHub's `main` makes it give up | J, with that lock left behind |
+| 6 | A password in origin's address is on the command line of any `git` that it starts, where other users of the machine can read it | F, where the stand-in writes down what it was given |
+
+Every earlier test still passes, unchanged, task 1's included.
+
 ## What closes these lists
 
 A judge checks each test against its list and nothing more. Any other gap is filed as a bug. It holds the task only if it breaks the finish line, loses data or opens a security hole, as the charter says. For task 2, a gap in the counter doesn't break the finish line by itself, because a judge counts each race from the log.
@@ -80,7 +112,7 @@ A judge checks each test against its list and nothing more. Any other gap is fil
 
 No code changes. A race on GitHub is started, and again after each one ends, until three in a row pass on one version that the judge approved. A judge who built nothing counts each race from the machines' own logs.
 
-**If a race fails because a command broke its spec,** that version is out. A fix to what task 1 changed is task 1's second try, and the row starts at zero. If task 1 has no try left, it closes as missed, and a new row starts with the commands as epic 3 left them. If the fault is in a command as epic 3 left it, the work stops and the owner gets one question.
+**If a race fails because a command broke its spec,** that version is out. A fix to what tasks 1 and 3 changed is the second try of the task it belongs to, and the row starts at zero. If that task has no try left, it closes as missed. The commands go back to the last version that a judge approved before it, and a new row starts. If the fault is in a command as epic 3 left it, the work stops and the owner gets one question.
 
 **If the race program is at fault,** the fix is task 2's second try. The commands stay the same, and the row starts at zero. With no try left, task 2 and the epic close as missed.
 

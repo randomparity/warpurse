@@ -40,13 +40,16 @@ On GitHub, one unchanged version of the commands passes this race three times in
 | --- | --- | --- | --- |
 | 1. Ignore Git settings that change what gets moved or pushed | The three commands, in four clones with unusual settings | | The tests pass and the judge approves the change |
 | 2. Put takeover in the race program | The race program tells right evidence from wrong, for this one situation | | The same |
-| Final proof, no new code | The finish line | 1 and 2 | Three races in a row pass, counted by a judge from the logs |
+| 3. Fix what task 1's change broke | The three commands, in six more unusual setups | 1 | The same |
+| Final proof, no new code | The finish line | 1, 2 and 3 | Three races in a row pass, counted by a judge from the logs |
 
 Tasks 1 and 2 touch different files, so two agents can work on them at the same time. [tasks.md](tasks.md) has each one's closed list of wrong versions, and [leftovers.md](leftovers.md) says what happens to everything epic 3 left behind.
 
 **Why task 1 is here:** with unusual Git settings, `claim` on main can still go wrong in two serious ways. It can move a local branch off unpushed work. And it can tell two agents that they have the same task, because Git reports a push that it never made. The charter fixes both kinds right away. Fixing them before the races means that the version that reaches main is the version that raced.
 
 **If task 1 misses,** it closes as missed, and the races go ahead with the commands as epic 3's judges approved them. The finish line doesn't need it, but both bugs then stay.
+
+**Task 3 was added** by the owner on December 28, 2026, before any race. Task 1's change had caused five bugs in rare setups, and the charter fixes a bug that a change caused right away. If task 3 misses, the owner gets one question.
 
 **For each task:** the builder writes the test, the judge checks it against the closed list, the builder writes the code, quick checks run, and a judge checks the change. No code starts before the test has passed the judge.
 
@@ -88,6 +91,7 @@ The owner approved these with the plan, for this epic only:
 - **A refused test comes off that branch:** epic 3's race test can never pass, because its race program won't be built. It stays readable at commit 8354872, which epic 3's report links to.
 - **One changed line in an approved test:** epic 2's lost-reply test plants a claim with a fixed date. Under the 60-minute rule that claim is silent, so epic 3 gave it the current time. That line reaches main now.
 - **More small fixes in one task than two:** one change in task 1 fixes three small bugs beside the two serious ones.
+- **More than two small fixes in task 3 too:** it fixes five bugs of one change.
 - **If task 1 misses,** its two serious bugs stay on main until a later epic.
 - **One merge by the owner:** Warpurse's own merge script doesn't exist. The merged commit leaves out the race program, so it isn't the exact commit that raced. The judge compares the commands instead.
 - **Done by hand:** assigning tasks, adding up the budget, and checking the cost after each run instead of during it.
