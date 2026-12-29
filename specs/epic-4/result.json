@@ -1,0 +1,494 @@
+{
+  "epic": "epic-4",
+  "title": "Takeover",
+  "outcome": "When an agent has been silent for 60 minutes, exactly one other agent gets its task.",
+  "status": "missed",
+  "closed_on": "2026-12-29",
+  "closed_by": "owner",
+  "replaces": "epic-3",
+  "report": "report.md",
+  "code": {
+    "branch": "claude/project-thread-lvg07t",
+    "commit": "631e8c4",
+    "commands_at": "631e8c4",
+    "on_main": false
+  },
+  "status_words": {
+    "proven": "It ran on GitHub and gave the right result",
+    "unproven": "It exists, but hasn't run on GitHub. A judge's approval on one machine doesn't change that",
+    "not started": "It doesn't exist, or it was never run"
+  },
+  "finish_line": [
+    {
+      "part": 1,
+      "what": "Eight machines claim one silent task in the same second",
+      "result": "not reached"
+    },
+    {
+      "part": 2,
+      "what": "Exactly one machine is told that it has the task",
+      "result": "not reached"
+    },
+    {
+      "part": 3,
+      "what": "Every other machine that ran the command is told taken",
+      "result": "not reached"
+    },
+    {
+      "part": 4,
+      "what": "One commit adds the old claim's end and the new claim, and nothing else",
+      "result": "not reached"
+    },
+    {
+      "part": 5,
+      "what": "Both new records are dated at least 60 minutes after the last sign of life, by GitHub's time",
+      "result": "not reached"
+    },
+    {
+      "part": 6,
+      "what": "Nothing else in the toy project was added, changed or removed",
+      "result": "not reached"
+    },
+    {
+      "part": 7,
+      "what": "One unchanged version of the commands passes the race three times in a row on GitHub",
+      "result": "not reached"
+    }
+  ],
+  "finish_line_note": "No race for this epic ran on GitHub",
+  "tries": [
+    {
+      "task": 1,
+      "what": "Ignore Git settings that change what gets moved or pushed",
+      "test": "approved on the first try (e9044fa)",
+      "change": "approved on the first try (aec071c). It caused five bugs, which task 3 fixed",
+      "cost_against_estimate": 1.25
+    },
+    {
+      "task": 2,
+      "what": "Put takeover in the race program",
+      "test": "approved on the first try (e834e2a)",
+      "change": "approved on the first try (e87b693)",
+      "cost_against_estimate": 1.7
+    },
+    {
+      "task": 3,
+      "what": "Fix what task 1's change broke. Added by the owner",
+      "test": "approved on the first try (b4eff50)",
+      "change": "approved on the first try (631e8c4). It caused four bugs, which are open",
+      "cost_against_estimate": 1.4
+    },
+    {
+      "task": "final proof",
+      "test": "none planned",
+      "change": "not started"
+    }
+  ],
+  "leftovers": [
+    {
+      "id": "github-clock",
+      "what": "GitHub's own machines can read GitHub's time at https://github.com/robots.txt?WORD, with a new random WORD each time",
+      "where": [
+        "warpurse/__main__.py"
+      ],
+      "status": "proven",
+      "evidence": [
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52399074117",
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52399248023"
+      ],
+      "limits": "From epic 3. Only the reading is proven. The commands that use it haven't run on GitHub"
+    },
+    {
+      "id": "takeover",
+      "what": "claim ends a silent claim and takes its task in one commit",
+      "where": [
+        "warpurse/__main__.py",
+        "tests/test_takeover.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "ccf5809",
+        "c11b981",
+        "aec071c",
+        "631e8c4"
+      ],
+      "evidence": "Approved by judges on one machine, where eight claims at once on a silent task had one winner in six rounds of six",
+      "limits": "No real hour has passed in any test. The races would be the first run on GitHub"
+    },
+    {
+      "id": "alive",
+      "what": "The alive command, and GitHub's time in every record",
+      "where": [
+        "warpurse/__main__.py",
+        "tests/test_alive.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "448773a",
+        "09d1621",
+        "aec071c",
+        "631e8c4"
+      ],
+      "evidence": "Approved by judges on one machine",
+      "limits": "Nothing calls it every 15 minutes yet, so an agent that works for over an hour can lose its task. This epic's races wouldn't prove it"
+    },
+    {
+      "id": "finish",
+      "what": "The finish command, and claim's refusal finished",
+      "where": [
+        "warpurse/__main__.py",
+        "tests/test_finish.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "9fc4ed4",
+        "56e40bc",
+        "aec071c",
+        "631e8c4"
+      ],
+      "evidence": "Approved by judges on one machine",
+      "limits": "It closes the task but moves no code. This epic's races wouldn't prove it"
+    },
+    {
+      "id": "git-settings",
+      "what": "The commands ignore the clone's settings for what to fetch and push, and work in six more unusual setups",
+      "where": [
+        "warpurse/__main__.py",
+        "tests/test_git_settings.py",
+        "tests/test_git_setups.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "e9044fa",
+        "aec071c",
+        "b4eff50",
+        "631e8c4"
+      ],
+      "evidence": "Approved by judges on one machine",
+      "limits": "A Git older than 2.31 was only imitated, never tried. The two changes don't apply to main by themselves, because they build on epic 3's commands"
+    },
+    {
+      "id": "command-spec",
+      "what": "The records and the answer tables of the three commands",
+      "where": [
+        "specs/epic-3/tasks.md"
+      ],
+      "status": "unproven",
+      "evidence": "Nothing in it changed in this epic"
+    },
+    {
+      "id": "race-program",
+      "what": "The mode takeover of the race program, and its counter",
+      "where": [
+        "proof/checks.py",
+        "proof/count.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "e87b693"
+      ],
+      "evidence": "Approved by a judge on one machine, where whole races passed",
+      "limits": "It has never run on GitHub. A judge still has to count each race from the log, and check by hand that the records' time is within 5 seconds of the race"
+    },
+    {
+      "id": "race-test",
+      "what": "The test that the race program tells right evidence from wrong",
+      "where": [
+        "tests/test_race_takeover.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "e834e2a"
+      ],
+      "evidence": "Approved by a judge, with all 18 rows of its closed list caught"
+    },
+    {
+      "id": "final-proof",
+      "what": "Three races in a row on GitHub",
+      "status": "not started"
+    },
+    {
+      "id": "pull-request",
+      "what": "The commands, their tests and the specs on main",
+      "status": "not started"
+    }
+  ],
+  "main_bugs_fixed_only_on_the_branch": [
+    {
+      "id": "epic-4 plan",
+      "what": "With push.recurseSubmodules set to only, Git reports a push that it never made. claim says it has the task, GitHub has no record, and a second agent is told the same",
+      "fixed_by": "aec071c",
+      "on_main": "still there, and the most serious one",
+      "two_push_options_fix_it": true
+    },
+    {
+      "id": "epic-3 bug-1",
+      "what": "In a clone with the fetch setting +refs/heads/*:refs/heads/* and another branch checked out, claim moves local main off its unpushed commit. The reflog still has the commit",
+      "fixed_by": "aec071c",
+      "on_main": "still there. It can lose work",
+      "two_push_options_fix_it": false
+    },
+    {
+      "id": "epic-3 bug-2",
+      "what": "A leftover refs/remotes/origin/main.lock ends in gave up once main has moved",
+      "fixed_by": "aec071c",
+      "on_main": "still there",
+      "two_push_options_fix_it": false
+    },
+    {
+      "id": "epic-3 bug-3",
+      "what": "With push.followTags set, claim also pushes a local annotated tag",
+      "fixed_by": "aec071c",
+      "on_main": "still there",
+      "two_push_options_fix_it": true
+    },
+    {
+      "id": "epic-3 bug-4",
+      "what": "A clone with remote.origin.mirror set always ends in gave up",
+      "fixed_by": "aec071c",
+      "on_main": "still there",
+      "two_push_options_fix_it": false
+    }
+  ],
+  "fixed_in_this_epic": {
+    "note": "Task 1's change (aec071c) caused these and task 3's (631e8c4) fixed them. None was ever on main",
+    "bugs": [
+      "With the variable GIT_CONFIG naming another clone's settings, claim wrote to that clone's repo and said it had the task",
+      "With a Git older than 2.31, the commands gave up. Shown with a stand-in only",
+      "With origin kept outside Git's settings, such as in .git/remotes/origin, the commands gave up",
+      "With an address that isn't UTF-8, the commands gave up. With Python forced to ASCII and an accented path, they crashed",
+      "Each command downloaded the same commits again"
+    ]
+  },
+  "known_bugs": [
+    {
+      "id": "bug-1",
+      "in": "warpurse/__main__.py",
+      "what": "With origin in .git/remotes/origin and different insteadOf and pushInsteadOf shortcuts, the record goes to the fetch address. That can be another repo, and claim says it has the task. Chained shortcuts end in gave up",
+      "found_in": [
+        "task-3"
+      ],
+      "caused_by": "task-3",
+      "also_on_main": false,
+      "note": "It worked before task 1. Shown again for this report, apart from the chained shortcuts"
+    },
+    {
+      "id": "bug-2",
+      "in": "warpurse/__main__.py",
+      "what": "With two URL lines in .git/remotes/origin, only the first repo gets the push",
+      "found_in": [
+        "task-3"
+      ],
+      "caused_by": "task-3",
+      "also_on_main": false,
+      "note": "Before task 1 both did. Shown again for this report"
+    },
+    {
+      "id": "bug-3",
+      "in": "warpurse/__main__.py",
+      "what": "An empty or garbled refs/warpurse/main, the commands' own note of GitHub's main, makes every command end in gave up until it's deleted",
+      "found_in": [
+        "task-3"
+      ],
+      "caused_by": "task-3",
+      "also_on_main": false,
+      "note": "Shown again for this report with an empty note"
+    },
+    {
+      "id": "bug-4",
+      "in": "warpurse/__main__.py",
+      "what": "A leftover lock on that note, with core.filesRefLockTimeout at -1, makes each command wait 20 seconds and then succeed",
+      "found_in": [
+        "task-3"
+      ],
+      "caused_by": "task-3",
+      "also_on_main": false
+    },
+    {
+      "id": "bug-5",
+      "in": "warpurse/__main__.py",
+      "what": "git push --mirror, run by the user, also publishes the commands' note refs/warpurse/main",
+      "found_in": [
+        "task-3"
+      ],
+      "caused_by": "task-3",
+      "also_on_main": false,
+      "note": "The judge named it while settling the list. Shown for this report"
+    },
+    {
+      "id": "bug-6",
+      "in": "warpurse/__main__.py",
+      "what": "With remote.origin.tagOpt at --tags, a command adds GitHub's tags to the clone",
+      "found_in": [
+        "task-1"
+      ],
+      "caused_by": "older",
+      "also_on_main": true,
+      "note": "Shown again on both versions for this report"
+    },
+    {
+      "id": "bug-7",
+      "in": "proof/count.py and proof/checks.py",
+      "what": "A loser that ran its command but whose answer never arrived gives DOESN'T COUNT. The plan calls that a failed run",
+      "found_in": [
+        "task-2"
+      ],
+      "caused_by": "epic-2",
+      "note": "The judge who counts can see it in that machine's own log"
+    },
+    {
+      "id": "bug-8",
+      "in": "proof/count.py and proof/checks.py",
+      "what": "A record added to the neighbouring toy project in a commit of its own passes, and the log shows only that commit",
+      "found_in": [
+        "task-2"
+      ],
+      "caused_by": "epic-2",
+      "note": "Close to epic 2's bug-6 and bug-10"
+    },
+    {
+      "id": "bug-9",
+      "in": "proof/count.py",
+      "what": "The counter accepts an oddly written time, such as 2027-1-15T8:0:1Z, that the commands don't",
+      "found_in": [
+        "task-2"
+      ],
+      "caused_by": "task-2",
+      "also_on_main": false
+    },
+    {
+      "id": "bug-10",
+      "in": "proof/count.py",
+      "what": "Extra fields in the end record or the new claim pass",
+      "found_in": [
+        "task-2"
+      ],
+      "caused_by": "task-2",
+      "also_on_main": false
+    },
+    {
+      "id": "bug-11",
+      "in": "proof/checks.py",
+      "what": "A machine that dies in the middle of its command leaves no start time in its log",
+      "found_in": [
+        "task-2"
+      ],
+      "caused_by": "epic-2",
+      "also_on_main": false
+    },
+    {
+      "id": "bug-12",
+      "in": "tests/test_git_settings.py",
+      "what": "A version that pushes the tag and then deletes it from GitHub passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-13",
+      "in": "tests/test_git_settings.py",
+      "what": "remote.origin.mirror and remote.origin.push are in no clone. A version that forgets mirror passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-14",
+      "in": "tests/test_git_settings.py",
+      "what": "GitHub has only the branch main in the test, so moving another local branch wouldn't show",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-15",
+      "in": "tests/test_race_takeover.py",
+      "what": "An end record without a readable time can pass",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-16",
+      "in": "tests/test_race_takeover.py",
+      "what": "Records' times can be compared as text, so an unreadable one can pass",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-17",
+      "in": "tests/test_race_takeover.py",
+      "what": "The winner's commit can hold a file outside the toy project",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-18",
+      "in": "tests/test_race_takeover.py",
+      "what": "The log can show a wrong end time, because only its form is checked",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-19",
+      "in": "tests/test_race_takeover.py",
+      "what": "The race can leave out the claims on neighbouring tasks",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-20",
+      "in": "tests/test_git_setups.py",
+      "what": "The test leaves only locks named Git's way, so a version that guards its note with a file of another name passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-21",
+      "in": "tests/test_git_setups.py",
+      "what": "An insteadOf shortcut for the bare word origin, with no origin section, isn't tried",
+      "kind": "gap in the test",
+      "note": "The approved version handled it when tried for this report"
+    },
+    {
+      "id": "bug-22",
+      "in": "tests/test_git_setups.py",
+      "what": "The stand-in for an old Git tells its real version, so a version that checks git --version isn't tested",
+      "kind": "gap in the test"
+    }
+  ],
+  "known_bugs_note": "Bugs 12 to 22 are gaps in tests, not faults seen in the approved code",
+  "earlier_bugs_still_open": {
+    "epic-3": [
+      "bug-5",
+      "bug-6",
+      "bug-7",
+      "bug-8",
+      "bug-9",
+      "bug-10",
+      "bug-11",
+      "bug-12",
+      "bug-13",
+      "bug-14",
+      "bug-15",
+      "bug-16",
+      "bug-17",
+      "bug-18",
+      "bug-19",
+      "bug-20",
+      "bug-21",
+      "bug-22",
+      "bug-23",
+      "bug-24",
+      "bug-25",
+      "bug-26"
+    ],
+    "epic-2": [
+      "bug-2",
+      "bug-4",
+      "bug-6",
+      "bug-7",
+      "bug-8",
+      "bug-9",
+      "bug-10"
+    ],
+    "note": "../epic-3/result.json and ../epic-2/result.json describe them. The new race's counter notices epic 2's bug-7, a claim without a time, but the counter on main doesn't"
+  },
+  "checked_for_this_report": {
+    "where": "One machine, Git 2.43.0, throwaway copies. Nothing was pushed",
+    "results": [
+      "The five bugs listed under main_bugs_fixed_only_on_the_branch happen on main at 8d62057 and not at 631e8c4",
+      "Main with --no-follow-tags and --no-recurse-submodules on its push: two of the five are gone, and main's four test files pass. Its claim alone also passes setups E, H, I and J of task 3's test, and fails F and G only because local main moves. No judge has checked this version",
+      "The commands at c11b981 with the same two options pass clones C and D of task 1's test and setups E, H, I and J of task 3's. They fail A and B, and F and G only because local main moves, which is epic 3's bug-1",
+      "The commands and tests of 631e8c4 on a copy of main: nine test files pass"
+    ],
+    "note": "Main's claim hasn't raced on GitHub since pull request 2 changed it. Epic 2's races used the version before"
+  }
+}
