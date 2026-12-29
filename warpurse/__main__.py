@@ -22,10 +22,12 @@ SILENT = 60 * 60  # seconds without a sign of life, after which another agent ma
 TIME = "%Y-%m-%dT%H:%M:%SZ"  # how every record gives its time, so times sort as text
 # So that no hook adds to a commit, and no colour hides what became of a push.
 SETTINGS = ("-c", "core.hooksPath=/dev/null", "-c", "color.push=false", "-c", "color.transport=false")
-# Any of these would send git to a folder other than the clone, to other branches, or to another clone's settings.
-STRAY = ("GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-         "GIT_NAMESPACE", "GIT_CONFIG")
-NOTE = "refs/warpurse/main"  # where GitHub's main was at the last look, so git doesn't download it all again
+# For the push alone, so that it moves none of the clone's branches afterwards, whatever the clone's own fetch setting.
+# Git ignores the second without the first when the clone stores GitHub's main under another name.
+PUSH_SETTINGS = ("-c", "remote.origin.fetch=refs/heads/main:refs/remotes/origin/main",
+                 "-c", "remote.origin.fetch=^refs/heads/main")
+# Any of these would send git to a folder other than the clone, or to other branches.
+STRAY = ("GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE")
 
 
 class GaveUp(Exception):
@@ -68,14 +70,14 @@ def left(end):
     return min(STEP, seconds)
 
 
-def git(folder, end, *args, put=None, **more):
+def git(folder, end, *args, put=None, settings=(), **more):
     """Run git and return its output, or raise if it failed. After too long it's killed with all it started."""
     timeout = left(end)
     env = {name: value for name, value in os.environ.items() if name not in STRAY}
     env.update(more, LC_ALL="C", GIT_DIR=str(folder / ".git"), GIT_WORK_TREE=str(folder))  # or git may pick another
-    child = subprocess.Popen(["git", *SETTINGS, *args], cwd=folder, env=env, stdin=subprocess.PIPE,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
-                             encoding=sys.getfilesystemencoding(), errors="surrogateescape")  # any byte comes back
+    child = subprocess.Popen(["git", *SETTINGS, *settings, *args], cwd=folder, env=env, stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
+                             start_new_session=True)
     try:
         said, warned = child.communicate(put, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -87,33 +89,12 @@ def git(folder, end, *args, put=None, **more):
     return said.strip()
 
 
-def origin(args, end):
-    """Return a new name for the clone's origin, and git settings that give it all of origin's own but those that move
-    the clone's branches or choose what to push. They go in the environment, because others can read a command line."""
-    name, kept = "warpurse-" + secrets.token_hex(8), {}
-    for entry in git(args.records, end, "config", "-z", "--list").split("\0")[:-1]:
-        key, given, value = entry.partition("\n")
-        word = key.removeprefix("remote.origin.")
-        if word != key and word not in ("fetch", "push", "mirror"):
-            kept.setdefault(word, []).append(value if given else "true")  # a word alone means true
-    if not {"url", "vcs"} & set(kept):  # git also knows an origin from the file .git/remotes/origin
-        kept["url"] = [git(args.records, end, "ls-remote", "--get-url", "origin")]
-    # This variable is how git hands on what -c gives it. Git before 2.31 knows no other that can hold settings.
-    settings = [os.environ.get("GIT_CONFIG_PARAMETERS", "")]
-    settings += ["'%s'" % ("remote.%s.%s=%s" % (name, word, value)).replace("'", "'\\''")
-                 for word, values in kept.items() for value in values]
-    return name, {"GIT_CONFIG_PARAMETERS": " ".join(settings).strip()}
-
-
 def look(args, end):
     """Fetch GitHub's main, and return its commit and the names of the task's files there."""
-    github, settings = origin(args, end)
-    git(args.records, end, "fetch", "-q", github, "refs/heads/main", **settings)
+    # The clone's own fetch setting could make this move one of its branches.
+    git(args.records, end, "fetch", "-q", "--refmap=+refs/heads/main:refs/remotes/origin/main", "origin",
+        "refs/heads/main")
     main = git(args.records, end, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
-    try:
-        git(args.records, end, "update-ref", "--no-deref", NOTE, main)
-    except WentWrong:
-        pass  # the note only saves time
     task = "%s/%s/%s/" % (args.project, args.epic, args.task)
     paths = git(args.records, end, "ls-tree", "--name-only", main, "--", task).splitlines()
     return main, [path.removeprefix(task) for path in paths]
@@ -142,9 +123,9 @@ def push(args, end, main, records):
             git(args.records, end, "update-index", "--add", "--cacheinfo", entry, **index)
         tree = git(args.records, end, "write-tree", **index)
     commit = git(args.records, end, "commit-tree", "-p", main, "-m", "%s %s" % (args.command, task), tree)
-    github, settings = origin(args, end)
-    git(args.records, end, "push", "--no-follow-tags", "--no-recurse-submodules", github, commit + ":refs/heads/main",
-        **settings)
+    # The clone's settings can make git push its tags too, or push nothing and still report success.
+    git(args.records, end, "push", "--no-follow-tags", "--no-recurse-submodules", "origin",
+        commit + ":refs/heads/main", settings=PUSH_SETTINGS)
 
 
 class AnyAnswer(urllib.request.HTTPErrorProcessor):
