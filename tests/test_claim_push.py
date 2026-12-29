@@ -1,6 +1,6 @@
-"""A claim pushes its record and nothing else, whatever the clone's settings say about pushing.
+"""A claim pushes its record and nothing else, under two settings that change what a push does.
 
-Two of Git's settings change what a push does. With push.recurseSubmodules at "only", Git pushes nothing and still
+With push.recurseSubmodules at "only", Git pushes nothing and still
 reports success. With push.followTags on, it pushes the clone's own annotated tags too.
 
 Wrong versions this has to catch:
