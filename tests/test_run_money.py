@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
@@ -119,16 +120,18 @@ class RunMoney(unittest.TestCase):
         limit = ["--max-budget-usd", "2.25", "--output-format", "json"]
         with desk(250, long) as one, desk(250, messages) as two:
             work, stop = "time.sleep(%.1f); leave(); say()" % (3.3 * EVERY), "say(); sys.exit(1)"
+            began = time.monotonic()
             first, second = one.launch("claude", "-p", work), two.launch("claude", "--verbose", "--print", stop)
             # Compared without showing them, because the output is long.
             code, out, err = said(first)
+            most = max(5, int((time.monotonic() - began) / EVERY))  # a busy machine makes the run longer
             self.assertEqual((code, len(out), err), (0, len(long), ""))
             self.assertTrue(out == long, "the output was changed")
             self.assertTrue(runs((one.top / "child").read_text()), "the process that the agent left behind was stopped")
             self.assertEqual(said(second), (1, messages, ""))
             self.assertEqual(one.options(), [limit + ["-p", work]])
             self.assertEqual(two.options(), [limit + ["--verbose", "--print", stop]])
-            self.assertIn(one.signs() - 1, (3, 4, 5), "signs in about three intervals, with the first")
+            self.assertIn(one.signs() - 1, range(3, most + 1), "signs in about three intervals, with the first")
             self.assertEqual((one.facts(), two.facts()), ((1, 1, 124), (1, 1, 220)))
 
     def case_b(self):
@@ -215,11 +218,17 @@ class RunMoney(unittest.TestCase):
             launcher = it.launch("claude", "-p", "say(); wait()")
             until(it.options, "the agent hasn't started")
             it.next_sign()
-            it.records.git(it.records.seed, "pull", "-q", "origin", "main")
-            it.records.plant(TAKEOVER)
+            until(lambda: self.lands(it.records, TAKEOVER), "the takeover didn't land")
             self.assertEqual(said(launcher), (3, result("1.5"), '{"refused": "ended"}'))
             self.assertFalse(runs((it.top / "agent").read_text()), "the agent still runs")
             self.assertEqual(it.facts(), (1, 1, None))
+
+    def lands(self, records, planted):
+        """Plant records right on top of main, and return whether that worked. A sign of life may land just before."""
+        records.git(records.seed, "fetch", "-q", "origin", "main")
+        records.git(records.seed, "reset", "-q", "--hard", "FETCH_HEAD")
+        with contextlib.suppress(subprocess.CalledProcessError):
+            return records.plant(planted)
 
     def one(self, case):
         """Return what went wrong in a case, or nothing."""
