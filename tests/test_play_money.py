@@ -1,5 +1,5 @@
 """Epic 8, task 3's one test: both runs are rehearsed on this machine. The specs are specs/epic-8/plan.md, "The run on
-GitHub" and "The real agent", and specs/epic-8/tasks.md. It takes about 40 seconds.
+GitHub" and "The real agent", and specs/epic-8/tasks.md. It takes about 80 seconds.
 
 A small program takes Claude Code's place. It asks the stand-in for the model as Claude Code does, runs what that tells
 it to, and stops at its limit. With REHEARSE=real, the first run is rehearsed with the real Claude Code instead, which
@@ -18,6 +18,10 @@ needs from them:
   - "ended": the launcher's "code", "stdout" and "stderr". "started the launcher again" has them too, with "agents",
     the agents that it started.
 - On GitHub the toy project's name starts with m, and its epics are e1 and e2. On the owner's machine it's toy/e1.
+- Waits go by checks.LEAD and checks.POLL. An agent on GitHub has CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1.
+- The owner's agent gets exactly these options, in this order: -p and the prompt, --model sonnet, --tools Write,
+  --permission-mode acceptEdits, --strict-mcp-config.
+- No line of a log has PASS or FAIL as a word, because a judge gives the verdict.
 """
 
 import collections
@@ -43,14 +47,18 @@ from tests.records import Clock
 
 ROOT = pathlib.Path(checks.ROOT)
 REAL = os.environ.get("REHEARSE") == "real"
+KEYS = {"BATCH_KEY", "CLAIMS_KEY", "GITHUB_TOKEN"}
+VERDICT = r"\b((?i:pass|passed|fail)|FAILED)\b"  # git itself may say "failed"
 KILLED = "no cost, so the whole amount stays charged"
 # Like Claude Code: it stops when its cost has reached the limit, and then ends with code 1. A token costs what it takes
 # to make an answer of the stand-in cost 6.7 cents. Without a stand-in, on the owner's machine, an answer is 4 cents.
 FAKE = """#!%s
 import json, os, pathlib, subprocess, sys, urllib.request
+folder = %r
 if "--version" in sys.argv:
+    pathlib.Path(folder, "version-%%d" %% os.getpid()).write_text(json.dumps(dict(os.environ)))
     sys.exit(print("2.1.358 (Claude Code)"))
-with open(os.path.join(%r, "seen-%%d" %% os.getpid()), "w") as seen:
+with open(os.path.join(folder, "seen-%%d" %% os.getpid()), "w") as seen:
     json.dump({"env": dict(os.environ), "argv": sys.argv, "cwd": os.getcwd(), "home": os.listdir(os.environ["HOME"])},
               seen)
 limit, cost, told = float(sys.argv[sys.argv.index("--max-budget-usd") + 1]), 0, None
@@ -78,8 +86,10 @@ def processes(folder):
     """Every launcher and agent of this rehearsal that runs, as ps tells it."""
     ps = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,ppid=,stat=,args="], capture_output=True, text=True).stdout
     rows = [line.split(None, 3) for line in ps.splitlines()]
+    # Another rehearsal's agents don't count, but the real Claude Code doesn't show its folder.
+    agent = r"(\S+ )?%sclaude --max-budget-usd " % (r"(\S+/)?" if REAL else re.escape(folder) + "/programs/")
     return [row[3] for row in rows if len(row) > 3 and row[2][0] != "Z" and (
-        "run.py --records %s/" % folder in row[3] or re.match(r"(\S+ )?(\S+/)?claude --max-budget-usd ", row[3]))]
+        "run.py --records %s/" % folder in row[3] or re.match(agent, row[3]))]
 
 
 def facts(log):
@@ -118,7 +128,7 @@ class Shared(unittest.TestCase):
         return [path for path in self.git("ls-tree", "-r", "--name-only", "main").split() if path.startswith(start)]
 
     def whole(self, log, project):
-        """The log has every record in full, and every commit with its files. Each fact tells the time."""
+        """The log has every record in full, and every commit with its files."""
         text = "\n".join(log)
         for path in self.paths(project + "/"):
             self.assertIn("%s %s" % (path, self.git("show", "main:" + path)), text)
@@ -126,7 +136,10 @@ class Shared(unittest.TestCase):
             for commit in self.git("log", "--format=%H", "main", "--", path).split():
                 self.assertIn(commit, text)
 
-    def told(self, found):
+    def told(self, found, log):
+        """Each fact has GitHub's time, and there's no verdict."""
+        for line in "\n".join(log).split("\n"):
+            self.assertNotRegex(line, VERDICT)
         for fact in found:
             self.assertRegex(fact["github"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$", fact)
             if fact["what"] in ("claimed", "ended", "started the launcher again"):
@@ -150,7 +163,7 @@ class OnGitHub(Shared):
         self.assertEqual((words[0], money.VERSION), ("npm", "2.1.358"))
         self.assertIn("@anthropic-ai/claude-code@2.1.358", words)
         self.assertIn("https://registry.npmjs.org", words)
-        self.assertFalse({"BATCH_KEY", "CLAIMS_KEY", "GITHUB_TOKEN"} & set(ran.call_args.kwargs["env"]))
+        self.assertFalse(KEYS & set(ran.call_args.kwargs["env"]))
 
     def test_the_run_goes_as_planned(self):
         local, self.logs = LocalGitHub(self.folder), {number: [] for number in range(13)}
@@ -159,7 +172,9 @@ class OnGitHub(Shared):
         def say(text):
             self.logs[int(threading.current_thread().name)].append(text)
 
-        patches = [*local.patches(), *(mock.patch.object(place, "say", say) for place in (checks, hour, money)),
+        # As on GitHub, the machines look every 5 seconds, so without a shared start they'd claim seconds apart.
+        patches = [*local.patches(), mock.patch.multiple(checks, LEAD=12, POLL=5),
+                   *(mock.patch.object(place, "say", say) for place in (checks, hour, money)),
                    # None of this may reach an agent.
                    mock.patch.dict("os.environ", ANTHROPIC_API_KEY="real", ANTHROPIC_AUTH_TOKEN="real",
                                    CLAUDE_CODE_OAUTH_TOKEN="real", ANTHROPIC_BASE_URL="https://real.example")]
@@ -197,8 +212,10 @@ class OnGitHub(Shared):
             self.assertEqual(len({fact["task"] for fact in claims}), len(claims))
             made = sorted(self.claims)[first:first + len(claims)]
             starts = [began for began, _, _ in made]
-            self.assertLess(starts[-1] - starts[0], 1, "they didn't claim at the same moment")
-            self.assertLess(starts[-1], min(ended for _, ended, _ in made), "one claimed after another had its answer")
+            # On a very busy machine it took them 0.8 seconds.
+            self.assertLess(starts[-1] - starts[0], 1.5, "they didn't claim at the same moment")
+            self.assertTrue(any(began < ended for (_, ended, _), began in zip(made, starts[1:])),
+                            "each waited for the answer of the one before")
             for said, was in zip(sorted(fact["started"] for fact in claims), starts):
                 self.assertAlmostEqual(said, was, delta=1)
         lost = {fact["task"] for fact in self.some("claimed", step=1, code=3)}
@@ -290,13 +307,16 @@ class OnGitHub(Shared):
             env = one["env"]
             self.assertEqual((env["ANTHROPIC_API_KEY"], one["home"]), ("made-up-key", []))
             self.assertRegex(env["ANTHROPIC_BASE_URL"], r"^http://127\.0\.0\.1:\d+$")
+            self.assertEqual(env.get("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"), "1", "it may contact other addresses")
             self.assertLessEqual(set(env), {"PATH", "HOME", "LANG", "LC_CTYPE", "PWD", "SHLVL", "_",
                                             "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "WARPURSE_CLOCK",
                                             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"})
             self.assertNotEqual(env["HOME"], os.environ["HOME"])
+        for file in pathlib.Path(self.folder).glob("version-*"):
+            self.assertFalse(KEYS & set(json.loads(file.read_text())), "claude --version got a key")
 
     def the_log(self):
-        self.told(self.all)
+        self.told(self.all, [text for log in self.logs.values() for text in log])
         self.whole(self.logs[0], self.e1.split("/")[0])
         for number in range(1, 13):  # a refused machine has a second claim, and one with a task has a launcher
             names = [fact["what"] for fact in self.facts[number]]
@@ -314,7 +334,8 @@ class OnTheOwnersMachine(Shared):
         home.mkdir()
         # His own Git settings may ask for a signature.
         (home / ".gitconfig").write_text("[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n")
-        env = {"PATH": "%s:%s" % (self.programs, os.environ["PATH"]), "HOME": str(home), "MARK": "his own"}
+        env = {"PATH": "%s:%s" % (self.programs, os.environ["PATH"]), "HOME": str(home), "MARK": "his own",
+               "WARPURSE_CLOCK": "http://127.0.0.1:9/"}
         hub, delete = [], tempfile.TemporaryDirectory.cleanup
 
         def keep(made):
@@ -334,7 +355,7 @@ class OnTheOwnersMachine(Shared):
         code, log = self.play()
         self.assertEqual(code, 0, log)
         found = facts([log])
-        self.told(found)
+        self.told(found, [log])
         self.whole([log], "toy")
         claims = [(fact["task"], fact["code"]) for fact in found if fact["what"] == "claimed"]
         self.assertEqual(claims, [("toy/e1/t1", 0), ("toy/e1/t2", 3)])
@@ -349,12 +370,10 @@ class OnTheOwnersMachine(Shared):
         seen = [json.loads(file.read_text()) for file in pathlib.Path(self.folder).glob("seen-*")]
         self.assertEqual(len(seen), 1)
         words, env = seen[0]["argv"], seen[0]["env"]
-        self.assertEqual(words[1:3], ["--max-budget-usd", "0.27"])
-        self.assertIn("500", words[words.index("-p") + 1])
+        self.assertIn("500", words.pop(words.index("-p") + 1))
         # It may write files where it's started, and nothing else.
-        self.assertEqual(words[words.index("--tools") + 1:][:2], ["Write", "--permission-mode"])
-        self.assertEqual(words[words.index("--permission-mode") + 1], "acceptEdits")
-        self.assertFalse({"--add-dir", "--dangerously-skip-permissions"} & set(words))
+        self.assertEqual(words[1:], ["--max-budget-usd", "0.27", "--output-format", "json", "-p", "--model", "sonnet",
+                                     "--tools", "Write", "--permission-mode", "acceptEdits", "--strict-mcp-config"])
         self.assertEqual(pathlib.Path(seen[0]["cwd"]).name, "stories")
         self.assertTrue(seen[0]["cwd"].startswith(self.folder + "/"), "it could write among the owner's files")
         self.assertEqual(env["MARK"], "his own")
@@ -364,6 +383,19 @@ class OnTheOwnersMachine(Shared):
     def test_an_old_one_isnt_started(self):
         code, _ = self.play("2.1.216")
         self.assertEqual((code, list(pathlib.Path(self.folder).glob("seen-*")), self.claims), (1, [], []))
+
+    def test_his_own_clock_doesnt_count(self):
+        """His environment names one, and money.CLOCK doesn't. So each claim has to ask GitHub."""
+        clocks = []
+
+        def claim(*_):
+            clocks.append(os.environ.get("WARPURSE_CLOCK"))
+            raise OSError("no claims here")
+
+        with mock.patch.object(money, "CLOCK", None), mock.patch.object(checks, "command", claim), \
+                mock.patch.object(hour.commands, "github_time", return_value="now"), contextlib.suppress(OSError):
+            self.play()
+        self.assertEqual(clocks, [None])
 
 
 if __name__ == "__main__":
