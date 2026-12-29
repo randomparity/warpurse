@@ -85,9 +85,26 @@ def git(folder, end, *args, put=None, **more):
     return said.strip()
 
 
+def origin(args, end):
+    """Return a new name for the clone's origin, and git settings that give it all of origin's own but those that move
+    the clone's branches or choose what to push. They go in the environment, because others can read a command line."""
+    name, count = "warpurse-" + secrets.token_hex(8), os.environ.get("GIT_CONFIG_COUNT") or 0
+    kept = []
+    for entry in git(args.records, end, "config", "-z", "--get-regexp", r"^remote\.origin\.").split("\0")[:-1]:
+        key, given, value = entry.partition("\n")
+        word = key.removeprefix("remote.origin.")
+        if word not in ("fetch", "push", "mirror"):
+            kept.append(("remote.%s.%s" % (name, word), value if given else "true"))  # a word alone means true
+    settings = {"GIT_CONFIG_COUNT": str(int(count) + len(kept))}
+    for number, (key, value) in enumerate(kept, int(count)):
+        settings.update({"GIT_CONFIG_KEY_%d" % number: key, "GIT_CONFIG_VALUE_%d" % number: value})
+    return name, settings
+
+
 def look(args, end):
     """Fetch GitHub's main, and return its commit and the names of the task's files there."""
-    git(args.records, end, "fetch", "-q", "origin", "refs/heads/main")
+    github, settings = origin(args, end)
+    git(args.records, end, "fetch", "-q", github, "refs/heads/main", **settings)
     main = git(args.records, end, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
     task = "%s/%s/%s/" % (args.project, args.epic, args.task)
     paths = git(args.records, end, "ls-tree", "--name-only", main, "--", task).splitlines()
@@ -117,7 +134,9 @@ def push(args, end, main, records):
             git(args.records, end, "update-index", "--add", "--cacheinfo", entry, **index)
         tree = git(args.records, end, "write-tree", **index)
     commit = git(args.records, end, "commit-tree", "-p", main, "-m", "%s %s" % (args.command, task), tree)
-    git(args.records, end, "push", "origin", commit + ":refs/heads/main")
+    github, settings = origin(args, end)
+    git(args.records, end, "push", "--no-follow-tags", "--no-recurse-submodules", github, commit + ":refs/heads/main",
+        **settings)
 
 
 class AnyAnswer(urllib.request.HTTPErrorProcessor):
