@@ -28,6 +28,7 @@ New in the records repo. Money is a whole number of cents, zero or more. Costs a
 | --- | --- | --- |
 | No claimed record for TOKEN in this task | `{"error": "no such claim"}` | 1 |
 | The claim has ended, or is finished | `{"refused": "ended"}`, or `"finished"` | 3 |
+| Its cost is already written down, so its amount may be somebody else's by now | `{"refused": "spent"}` | 3 |
 | This command's own started record is there | `{"started": TOKEN}` | 0 |
 | Another started record is there | `{"refused": "started"}` | 3 |
 | None of these | It pushes the record: `{"started": TOKEN}` | 0 |

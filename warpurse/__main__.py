@@ -240,7 +240,7 @@ def finish(args, new, end):
 
 
 def start(args, new, end):
-    return add_to_claim(args, end, "started", "started-%s.json" % args.claim, {"by": new}, ("ended", "finished"))
+    return add_to_claim(args, end, "started", "started-%s.json" % args.claim, {"by": new}, ("ended", "finished", "spent"))
 
 
 def spent(args, new, end):
