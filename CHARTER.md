@@ -22,7 +22,7 @@ An epic ends when it’s met, missed or dropped, and its open tasks close with i
 
 ## How work gets in
 
-1. An agent plans the epic’s tasks. Each has one test, and a spec that defines every success, refusal and retry before that test is written.
+1. An agent plans the epic’s tasks. Each has one test, and a spec that defines every success, refusal and retry before that test is written. The tasks that the finish line needs come first, and the rest wait until its proof has run once. An urgent fix that it doesn’t need goes to the upkeep epic instead.
 2. A judge settles the list of wrong versions that each test must catch, and checks that the task serves the finish line. Code checks that it fits the budget.
 3. An epic that replaces a missed one names it. The planner reads the missed epic’s report and result file, and the plan marks every leftover as reuse, redo or drop. The judge checks those marks before the owner sees the plan.
 4. The owner approves the plan once.
@@ -44,6 +44,7 @@ The owner can overrule a refusal by changing the epic or the constitution, so ev
 Every bug is filed when it’s found. Without a failing test, it’s only suspected.
 
 - **Fixed right away:** a bug the change caused, one that loses data, opens a security hole or breaks the epic’s finish line, and a small one in a file the task already touches.
+- **When a change causes bugs:** they get a set number of rounds of fixes. Any bug still there after the last round, or caused by it, is filed and the work goes on. If one of those loses data, opens a security hole or breaks the epic’s finish line, the change and its fixes are undone, and that counts as a failed try.
 - **Fixed by maintenance:** every other confirmed bug, worst harm first.
 - **What holds a release:** only a bug that loses data, opens a security hole, or breaks something that worked in the last release. Other confirmed bugs are listed in the release notes, with any workaround.
 - **Security holes:** kept private until they’re fixed.
@@ -71,6 +72,7 @@ These are guesses. The owner replaces them with what the first epics record.
 | --- | --- |
 | Epics open at once | 3, plus upkeep |
 | Tries for each task | 2, the second by a new builder |
+| Rounds of fixes for bugs a change caused | 1 |
 | Changes in one batch | Up to 5 |
 | Random checks after merging | 3 a week |
 | A run that goes silent | Loses its claim after 60 minutes |
