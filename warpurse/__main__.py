@@ -1,5 +1,6 @@
-"""Claims a task so that only one run gets it, shows that the run is alive, and finishes the task for good.
-The spec is in specs/epic-3/tasks.md."""
+"""Claims a task so that only one run gets it, shows that the run is alive, and finishes the task for good. In an epic
+with a budget it also sets the task's amount aside, lets one launcher start, and writes down what the run cost.
+The specs are in specs/epic-3/tasks.md and specs/epic-8/tasks.md."""
 
 import argparse
 import calendar
@@ -56,6 +57,12 @@ def sha(text):
     return text
 
 
+def cents(text):
+    if not re.fullmatch("[0-9]+", text):
+        raise argparse.ArgumentTypeError("use a whole number of cents, zero or more")
+    return int(text)
+
+
 def clone(text):
     if not text or not (pathlib.Path(text) / ".git").exists():  # an empty text would mean the current folder
         raise argparse.ArgumentTypeError("this isn't a git clone")
@@ -100,14 +107,43 @@ def look(args, end):
     return main, [path.removeprefix(task) for path in paths]
 
 
-def read(args, end, main, file):
-    """Return one of the task's records, or an empty one if it isn't a JSON object."""
-    path = "%s/%s/%s/%s" % (args.project, args.epic, args.task, file)
+def parse(text):
+    """Return a record, or an empty one if it isn't a JSON object."""
     try:
-        record = json.loads(git(args.records, end, "cat-file", "blob", "%s:%s" % (main, path)))
+        record = json.loads(text)
     except ValueError:
         return {}
     return record if isinstance(record, dict) else {}
+
+
+def read(args, end, main, file):
+    """Return one of the task's records."""
+    path = "%s/%s/%s/%s" % (args.project, args.epic, args.task, file)
+    return parse(git(args.records, end, "cat-file", "blob", "%s:%s" % (main, path)))
+
+
+def read_amounts(args, end, main):
+    """Return the epic's budget, this task's amount and what each claim in the epic has used, in cents. An amount that
+    can't be read is None. Without a budget there are no amounts."""
+    epic, blobs = "%s/%s/" % (args.project, args.epic), {}
+    for entry in git(args.records, end, "ls-tree", "-r", "-z", main, "--", epic).split("\0")[:-1]:
+        about, path = entry.split("\t", 1)
+        blobs[path.removeprefix(epic)] = about.split()[2]
+    if "epic.json" not in blobs:
+        return []
+    needed = ["epic.json", args.task + "/task.json"]
+    for path in blobs:
+        task, _, file = path.partition("/")
+        if file.startswith("claimed-"):
+            cost = "%s/spent-%s" % (task, file.removeprefix("claimed-"))
+            needed.append(cost if cost in blobs else path)
+    word = secrets.token_hex(8)  # git prints it before each record, and no record can hold it
+    said = git(args.records, end, "cat-file", "--batch=" + word, put="".join(blobs[path] + "\n" for path in needed))
+    texts = said.split(word)[1:]
+    if len(texts) != len(needed):
+        raise WentWrong("git didn't find every record")
+    amounts = [parse(text).get("cents") for text in texts]
+    return [amount if type(amount) is int and amount >= 0 else None for amount in amounts]  # true isn't an amount
 
 
 def push(args, end, main, records):
@@ -184,32 +220,56 @@ def claim(args, new, end):
     now = github_time(end)
     if any(seconds(now) - seconds(last) < SILENT for last in signs.values()):
         return 3, {"refused": "taken"}
+    amounts = read_amounts(args, end, main)
+    if None in amounts:
+        return 1, {"error": "unreadable budget"}
+    if amounts and sum(amounts[1:]) > amounts[0]:
+        return 3, {"refused": "budget"}
+    aside = {"cents": amounts[1]} if amounts else {}
     ends = {"ended-%s.json" % old: {"at": now, "silent_since": last, "by": new} for old, last in signs.items()}
-    push(args, end, main, {mine: {"at": now, "agent": args.agent}, **ends})
+    push(args, end, main, {mine: {"at": now, "agent": args.agent, **aside}, **ends})
     return 0, {"claim": new}
 
 
 def alive(args, new, end):
-    return add_to_claim(args, end, "alive", "alive-%s-%s.json" % (args.claim, new), {})
+    return add_to_claim(args, end, "alive", "alive-%s-%s.json" % (args.claim, new), {}, ("ended",), ("finished",))
 
 
 def finish(args, new, end):
-    return add_to_claim(args, end, "finished", "finished-%s.json" % args.claim, {"commit": args.commit})
+    return add_to_claim(args, end, "finished", "finished-%s.json" % args.claim, {"commit": args.commit}, ("ended",))
 
 
-def add_to_claim(args, end, word, mine, details):
+def start(args, new, end):
+    return add_to_claim(args, end, "started", "started-%s.json" % args.claim, {"by": new}, ("ended", "finished"))
+
+
+def spent(args, new, end):
+    return add_to_claim(args, end, "spent", "spent-%s.json" % args.claim, {"cents": args.cents})
+
+
+def add_to_claim(args, end, word, mine, details, before=(), after=()):
+    """Add a record to a claim, unless it's there. The claim is refused if it has one of the records named in before,
+    or in after when the new record isn't there yet."""
     main, files = look(args, end)
     if "claimed-%s.json" % args.claim not in files:
         return 1, {"error": "no such claim"}
-    if "ended-%s.json" % args.claim in files:
-        return 3, {"refused": "ended"}
-    # An earlier push did arrive, or an earlier finish, which may hold another commit.
-    if mine in files and read(args, end, main, mine).get("commit") == details.get("commit"):
-        return 0, {word: args.claim}
-    if "finished-%s.json" % args.claim in files:
-        return 3, {"refused": "finished"}
+    for state in before:
+        if "%s-%s.json" % (state, args.claim) in files:
+            return 3, {"refused": state}
+    answer = {word: args.claim}
+    if word == "alive":
+        record = read(args, end, main, "claimed-%s.json" % args.claim)
+        if "cents" in record:  # told as it is, because an amount that can't be read doesn't mean that there's no limit
+            answer["cents"] = record["cents"]
+    if mine in files:  # an earlier push did arrive, or somebody else's, which may hold something else
+        held = read(args, end, main, mine)
+        # As text, because 1 would equal true.
+        return (0, answer) if json.dumps(held | details) == json.dumps(held) else (3, {"refused": word})
+    for state in after:
+        if "%s-%s.json" % (state, args.claim) in files:
+            return 3, {"refused": state}
     push(args, end, main, {mine: {"at": github_time(end), **details}})
-    return 0, {word: args.claim}
+    return 0, answer
 
 
 def keep_trying(args, new, end):
@@ -226,7 +286,8 @@ def main():
     parser = argparse.ArgumentParser(prog="warpurse")
     commands = parser.add_subparsers(dest="command", required=True)
     for once, options in ((claim, {"--agent": name}), (alive, {"--claim": token}),
-                          (finish, {"--claim": token, "--commit": sha})):
+                          (finish, {"--claim": token, "--commit": sha}), (start, {"--claim": token}),
+                          (spent, {"--claim": token, "--cents": cents})):
         command = commands.add_parser(once.__name__)
         command.set_defaults(once=once)
         command.add_argument("--records", type=clone, required=True)
