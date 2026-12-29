@@ -11,7 +11,7 @@ import traceback
 import urllib.error
 import urllib.request
 
-from proof import checks, hour, install, probes
+from proof import checks, hour, install, money, probes
 from proof.github import say
 
 
@@ -47,6 +47,8 @@ def main():
             return 0 if checks.main(machine, mode) else 1
         if mode == "hour":
             return 0 if hour.main(machine) else 1
+        if mode == "money":
+            return 0 if money.main(machine) else 1
         if mode == "clock":
             return 0 if machine or clock() else 1
         if mode != "probes":
