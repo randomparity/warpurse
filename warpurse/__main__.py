@@ -1,4 +1,4 @@
-"""Claims a task so that only one run gets it. The spec is in specs/epic-3/tasks.md."""
+"""Claims a task so that only one run gets it. The spec is in specs/epic-2/tasks.md, but what's in the clone is kept."""
 
 import argparse
 import json

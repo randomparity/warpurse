@@ -1,4 +1,5 @@
-"""Task 1's one test: a claim changes nothing in the folder it's given. The spec is specs/epic-3/tasks.md.
+"""A claim changes nothing in the folder it's given. This was task 1 of epic 3, and its spec is on the branch
+claude/project-thread-lvg07t, in specs/epic-3/tasks.md.
 
 WARPURSE_UNDER_TEST can name another folder that holds the warpurse package to try.
 """
