@@ -5,12 +5,25 @@ MODE=hour in proof/run.py plays it. What the test needs from proof/hour.py:
 
 - main(number) plays one machine. Machine 0 is the other agent, and prints every commit and record at the end.
 - MINUTE, CLOCK and LAUNCHER say how long a minute is, whose clock counts and which command starts the launcher.
-- Each fact is one line of the log: ">> " and then JSON. A machine's last fact about its launcher has the launcher's
-  exit "code", its "stderr", its "stdout" with the finish command's answer, and "processes": for the "launcher", the
-  "agent" and the "second" process a text, with "gone" in it for one that ended. A fact about the other agent has
-  "round", "task", "code" and "answer".
+- Each fact is one line of the log: ">> " and then JSON. Each one below has the time by GitHub's clock in "github",
+  written as in the records. "what" names a step of a machine with a launcher, which is there once:
+  - "claimed", minute 0: the claim's exit "code" and its "answer", the text that it printed.
+  - "killed" on machines 5 to 8 and "froze" on 9 to 12, minute 5: right after it was done.
+  - "woke" on machines 9 to 12, minute 70: right after it was done.
+  - "ended", once the launcher has: its exit "code", its "stderr", its "stdout", and "processes": for the "launcher",
+    the "agent" and the "second" process a text, with "gone" in it for one that ended.
+  A fact about the other agent has "round" (50, 64 or 75) instead, and "task", "code" and "answer" for one claim.
 - The launcher, the agent and the second process each have "--task tN" on their command line. The last two have the word
   agent or second right after standin.py.
+
+What it asks beyond the spec:
+
+- Which machine plays which part: 1 to 4 work to the end, on 5 and 6 only the agent is killed, on 7 and 8 the launcher
+  too, and 9 to 12 are frozen. Machine N has task tN.
+- The second process is frozen along with the launcher and the agent.
+- The toy project's name starts with h.
+- The agent ends with code 7. After the finish command's answer it prints "finish ended with N", its exit code.
+- main removes WARPURSE_CLOCK from its own environment, so that on GitHub only GitHub's clock counts.
 """
 
 import calendar
@@ -46,6 +59,8 @@ if "t12" in sys.argv:
     run.stop = lambda agent: None
 sys.exit(run.main())
 """ % (str(ROOT), 15 * MINUTE)
+# In minutes. A fact comes after its step, and one round is up to twelve claims, one after the other.
+EARLY, LATE, ROUND = 0.5, 3, 6
 TAKEN, FINISHED = '{"refused": "taken"}', '{"refused": "finished"}'
 
 
@@ -118,7 +133,9 @@ class Hour(unittest.TestCase):
                 self.assertFalse(machine.is_alive(), "machine %s never ended" % machine.name)
             self.facts = {number: [json.loads(line[3:]) for text in log for line in text.split("\n")
                                    if line.startswith(">> ")] for number, log in self.logs.items()}
-            for check in self.launchers, self.the_other_agent, self.records, self.the_whole_log:
+            self.start = min(seconds(json.loads(self.git("show", "main:" + path))["at"]) for path in self.git(
+                "ls-tree", "-r", "--name-only", "main").split() if re.match("h.*/claimed-", path))
+            for check in self.steps, self.launchers, self.the_other_agent, self.records, self.the_whole_log:
                 with self.subTest(check.__name__):
                     check()
 
@@ -141,18 +158,42 @@ class Hour(unittest.TestCase):
                 what = "frozen" if number > 8 else "runs"
                 self.assertEqual(state, dict.fromkeys(("launcher", "agent", "second"), what), number)
 
+    def fact(self, number, what):
+        """The one fact with this name in a machine's log."""
+        found = [fact for fact in self.facts[number] if fact["what"] == what]
+        self.assertEqual(len(found), 1, "machine %d's facts called %s" % (number, what))
+        return found[0]
+
+    def on_time(self, fact, minute, late=LATE):
+        """GitHub's time of a fact fits the plan's minute. Minute 0 is the time in the first claim's record."""
+        passed = (seconds(fact["github"]) - self.start) / 60
+        self.assertTrue(minute - (EARLY if minute else 0) <= passed <= minute + late, (minute, passed, fact))
+
+    def steps(self):
+        """What was done on each machine, and when."""
+        for number in range(1, 13):
+            with self.subTest(machine=number):
+                claimed = self.fact(number, "claimed")
+                self.assertEqual((claimed["code"], list(json.loads(claimed["answer"]))), (0, ["claim"]))
+                self.on_time(claimed, 0)
+                if number > 4:
+                    self.on_time(self.fact(number, "killed" if number < 9 else "froze"), 5)
+                if number > 8:
+                    self.on_time(self.fact(number, "woke"), 70)
+                self.on_time(self.fact(number, "ended"), 72 if number < 5 else 5 if number < 9 else 70)
+
     def launchers(self):
         """What each launcher ended with, and what it left behind."""
         for number in range(1, 13):
-            fact = [fact for fact in self.facts[number] if "stderr" in fact][-1]
-            gone = {who for who, state in fact["processes"].items() if "gone" in state}
             with self.subTest(machine=number):
+                fact = self.fact(number, "ended")
+                gone = {who for who, state in fact["processes"].items() if "gone" in state}
                 self.assertEqual(set(fact["processes"]), {"launcher", "agent", "second"})
                 self.assertLessEqual({"launcher", "agent"} if number < 12 else {"launcher"}, gone)
                 if number < 5:
                     self.assertEqual((fact["code"], len(gone)), (7, 3))
                     self.assertNotIn("refused", fact["stderr"])  # Git's own words about the finish may be there
-                    self.assertIn('{"finished": ', fact["stdout"])
+                    self.assertRegex(fact["stdout"], r'^\{"finished": .*\}\nfinish ended with 0\n$')
                 elif number < 7:
                     self.assertEqual((fact["code"], fact["stderr"]), (137, ""))
                 elif number < 9:
@@ -164,10 +205,12 @@ class Hour(unittest.TestCase):
     def the_other_agent(self):
         """Its answers in all three rounds."""
         for minute, numbers in (50, range(1, 13)), (64, range(1, 13)), (75, range(1, 5)):
-            facts = {fact["task"]: (fact["code"], fact["answer"]) for fact in self.facts[0]
-                     if fact.get("round") == minute}
             with self.subTest(round=minute):
+                played = [fact for fact in self.facts[0] if fact.get("round") == minute]
+                facts = {fact["task"]: (fact["code"], fact["answer"]) for fact in played}
                 self.assertEqual(set(facts), {"t%d" % number for number in numbers})
+                for fact in played:
+                    self.on_time(fact, minute, ROUND)
                 for number in numbers:
                     code, answer = facts["t%d" % number]
                     if minute == 64 and number > 4:
