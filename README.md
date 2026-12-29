@@ -13,7 +13,7 @@ What they do and answer is in [their spec](specs/epic-3/tasks.md).
 
 ## Start an agent
 
-[`warpurse/run.py`](warpurse/run.py) starts an agent and shows a sign of life every 15 minutes for as long as it runs. Claim the task first, then start the agent from its own project's folder. This example uses Claude Code. `WARPURSE` is a clone of this repo, `RECORDS` is a clone of the records repo, and `TOKEN` is what `claim` printed:
+[`warpurse/run.py`](warpurse/run.py) starts an agent and shows a sign of life every 15 minutes for as long as it runs. Claim the task first, then start the agent from its own project's folder. This example uses Claude Code. `WARPURSE` is a clone of this repo, `RECORDS` is a clone of the records repo, and `TOKEN` is the word that `claim` prints after `"claim"`:
 
 ```
 cd ~/my-project

@@ -24,8 +24,9 @@ class Sign:
     """One run of the alive command. It's in a session of its own, because Ctrl-C in the terminal is for the agent."""
 
     def __init__(self, args):
-        words = [sys.executable, str(HERE / "__main__.py"), "alive", "--records", str(args.records), "--project",
-                 args.project, "--epic", args.epic, "--task", args.task, "--claim", args.claim]
+        # With -I, no file where the agent works can take the place of a Python module.
+        words = [sys.executable, "-I", str(HERE / "__main__.py"), "alive", "--records", str(args.records),
+                 "--project", args.project, "--epic", args.epic, "--task", args.task, "--claim", args.claim]
         self.end = time.monotonic() + STUCK
         try:
             self.child = subprocess.Popen(words, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -77,10 +78,11 @@ def tell(pids, what):
 
 def stop(agent):
     """Ask the agent and all it started to end, and end what's left after a while."""
-    pids, end = family([agent.pid]), time.monotonic() + GRACE
-    tell(pids, signal.SIGTERM)
-    while (agent.poll() is None or tell(pids, 0)) and time.monotonic() < end:
+    pids, end = tell(family([agent.pid]), signal.SIGTERM), time.monotonic() + GRACE
+    while pids and time.monotonic() < end:
         time.sleep(TICK)
+        agent.poll()
+        pids = tell(pids, 0)  # one that's gone is left out for good, because its number may go to another process
     tell(family(pids), signal.SIGKILL)
     agent.wait()
 
@@ -100,8 +102,9 @@ def launch(args):
     last, sign = time.monotonic(), Sign(args)
     while (answer := sign.answer()) is None and not asked:
         time.sleep(TICK)
-    if signal.getsignal(signal.SIGINT) != signal.SIG_IGN:
-        signal.signal(signal.SIGINT, lambda *_: None)  # from here on Ctrl-C is for the agent
+    for what in signal.SIGINT, signal.SIGQUIT:  # from here on Ctrl-C and Ctrl-\ are for the agent
+        if signal.getsignal(what) != signal.SIG_IGN:
+            signal.signal(what, lambda *_: None)
     if asked:
         sign.stop()
         return 128 + asked[0]
@@ -109,7 +112,7 @@ def launch(args):
         say(answer)
         return 3 if "refused" in answer else 1
     try:
-        agent = subprocess.Popen(args.agent)
+        agent = subprocess.Popen(args.agent, close_fds=False)  # it may have been given open files
     except OSError:
         say({"error": "can't start the command"})
         return 1
