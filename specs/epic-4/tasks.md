@@ -81,7 +81,7 @@ Added on December 28, 2026. Task 1 passed, and its judge found five bugs that th
 | | The setup | Since task 1's change |
 | --- | --- | --- |
 | E | The variable `GIT_CONFIG` names the settings file of another clone, whose origin is another records repo with the same task | `claim` writes to the other repo and says it has the task |
-| F | A Git older than 2.31, which doesn't know `GIT_CONFIG_COUNT`. The test stands in for it with a `git` on the path that takes that variable away and runs the real one | The commands give up |
+| F | A Git older than 2.31, which doesn't know `GIT_CONFIG_COUNT`. The test stands in for it with a `git` on the path that takes that variable away, refuses the option `--config-env`, and runs the real one | The commands give up |
 | G | The clone's origin is kept in the file `.git/remotes/origin`, and not in its settings | The commands give up |
 | H | The path in origin's address has a byte that isn't UTF-8 | The commands give up |
 | I | Python is forced to ASCII, and the path in origin's address has an accented letter | The commands stop without a JSON answer |
@@ -100,7 +100,10 @@ Added on December 28, 2026. Task 1 passed, and its judge found five bugs that th
 | 3 | It ends without a JSON answer, in any one of the three commands | I |
 | 4 | `alive` or `finish` downloads the 50 older commits again | J |
 | 5 | A leftover lock on its own note of GitHub's `main` makes it give up | J, with that lock left behind |
-| 6 | A password in origin's address is on the command line of any `git` that it starts, where other users of the machine can read it | F, where the stand-in writes down what it was given |
+| 6 | A password in origin's address is on the command line of any `git` that it starts itself, where other users of the machine can read it | F and G, where a stand-in writes down what it was given |
+| 7 | It moves local `main` off an unpushed commit, in any one of the three commands | F, with clone A's fetch setting, and G, with `Pull: +refs/heads/*:refs/heads/*` in its file |
+
+The judge changed row 6 and setup F and added row 7 before the test was written. A fix for G could pass the address itself, and an easy way out in F or G is plain `origin`, which brings back what task 1 fixed.
 
 Every earlier test still passes, unchanged, task 1's included.
 
