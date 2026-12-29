@@ -38,6 +38,8 @@ class ClaimOrigin(unittest.TestCase):
             self.assertEqual(second, (3, '{"refused": "taken"}'), "the second agent should be refused")
             self.assertEqual(records.commits(start), [["A %sclaimed-%s.json" % (TASK, token[1])]],
                              "the records should have the first agent's claim and nothing else new")
+            self.assertEqual(git(records.hub, "for-each-ref", "--format=%(refname)"), "refs/heads/main",
+                             "the records should have no new branch or tag")
             self.assertEqual(git(copy, "for-each-ref", "--format=%(refname) %(objectname)"), "refs/heads/main " + start,
                              "the copy should have nothing new")
 
