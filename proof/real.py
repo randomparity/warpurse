@@ -39,6 +39,7 @@ def set_up(top):
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(hub)], check=True, env={**os.environ, **plain})
     records = Clone(top / "records", "records", url=str(hub))
     records.env.update(plain)
+    records.must("config", "core.hooksPath", os.devnull)  # a template of the owner's can put hooks into the clone
     records.must("checkout", "-q", "-B", "main")
     before = records.commit("README", "Toy records\n", "start")
     for path, cents in ("epic.json", CENTS), ("t1/task.json", CENTS), ("t2/task.json", CENTS):
@@ -83,7 +84,8 @@ def main():
     os.environ.pop("WARPURSE_CLOCK", None)
     if money.CLOCK:
         os.environ["WARPURSE_CLOCK"] = money.CLOCK
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as top:
+    quiet = {"ignore_cleanup_errors": True} if sys.version_info >= (3, 10) else {}  # a Mac's own Python is 3.9
+    with tempfile.TemporaryDirectory(**quiet) as top:
         return 0 if play(pathlib.Path(top).resolve()) else 1
 
 

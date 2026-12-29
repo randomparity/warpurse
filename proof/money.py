@@ -111,7 +111,8 @@ def play(m, part, programs, records, task, token):
             for pid, words in agents(m.folder).items():
                 pids["agent"] = pid
                 note("the agent runs", task=task, command=words, processes=states(pids))
-            if "die" in part and wait_for(lambda: child.poll() is not None or model.asked > 2, PATIENCE, 0.1):
+            if "die" in part and wait_for(lambda: child.poll() is not None or model.asked > 2, PATIENCE, 0.1) \
+                    and child.poll() is None:
                 who = ("launcher", "agent") if part == "both die" else ("agent",)
                 for name in who:
                     os.kill(pids[name], signal.SIGKILL)
@@ -142,6 +143,8 @@ def work(m, number):
     clone, programs = m.clone(), get_claude(m.folder / "claude")
     told = subprocess.run([str(programs / "claude"), "--version"], capture_output=True, text=True,
                           env={"PATH": os.environ["PATH"], "HOME": str(m.folder)}).stdout.strip()
+    if not told.startswith(VERSION):
+        raise RuntimeError("Claude Code %s isn't installed here: %r" % (VERSION, told))
     note("ready", claude=told)
     m.post("ready/" + m.name, {"claude": told})
 
