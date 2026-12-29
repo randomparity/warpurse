@@ -1,0 +1,156 @@
+{
+  "epic": "epic-7",
+  "title": "Signs of life",
+  "outcome": "A launcher on main keeps an agent's task for as long as the agent runs. The task of a crashed agent is free an hour after its last sign of life.",
+  "status": "met",
+  "closed_on": "2026-12-29",
+  "replaces": null,
+  "code": {
+    "on_main": true,
+    "merge": "8f640179b8b6765d88509db4623769ac52238172",
+    "pull_request": "https://github.com/randomparity/warpurse/pull/5",
+    "ran_as": "359ed8badf962ccea22b7a1eb26ebceaae5a125d",
+    "file": "warpurse/run.py",
+    "blob": "efceda026f3211936b4e629482d829d5253f3601"
+  },
+  "finish_line": [
+    {
+      "part": 1,
+      "what": "A real hour on GitHub, with twelve stand-in agents on twelve machines and nobody stepping in",
+      "result": "met",
+      "runs": [
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52572557943"
+      ]
+    },
+    {
+      "part": 2,
+      "what": "warpurse/run.py on main is byte for byte the one that passed, and warpurse/__main__.py hasn't changed since epic 6",
+      "result": "met"
+    },
+    {
+      "part": 3,
+      "what": "All eleven test files of the commands pass on the merged main",
+      "result": "met"
+    },
+    {
+      "part": 4,
+      "what": "The README says how to start an agent, and what isn't covered",
+      "result": "met"
+    }
+  ],
+  "counted_by": "A judge who built nothing counted the run from every machine's own log. The program that played it gives no verdict. Parts 2 to 4 were checked on the merged main by the session that closed the epic",
+  "tries": [
+    {
+      "task": 1,
+      "try": 1,
+      "result": "approved",
+      "commits": [
+        "a28e67b",
+        "2b720d1",
+        "6e9ed92"
+      ]
+    },
+    {
+      "task": 2,
+      "try": 1,
+      "result": "refused",
+      "why": "The new test let the log leave out GitHub's time of a step, and the answers and codes of the claims and finishes",
+      "commits": [
+        "5537a96"
+      ]
+    },
+    {
+      "task": 2,
+      "try": 2,
+      "result": "approved",
+      "commits": [
+        "36a7a6c",
+        "359ed8b"
+      ]
+    }
+  ],
+  "proven_on_github": [
+    "Four working agents kept their tasks for 72 minutes, with signs 14.8 to 15.0 minutes apart, and finished them",
+    "The tasks of four crashed and four frozen agents were refused as taken after 50 minutes, and went to another agent after 63 to 64 minutes of silence",
+    "Four agents that woke up after losing their tasks were stopped within about a second, with the process each had started",
+    "alive, finish, the refusal of a finished task, and a claim that isn't silent yet being left alone",
+    "Twelve launchers side by side on one records repo"
+  ],
+  "unproven_on_github": [
+    "A real coding agent under the launcher. Only a stand-in ran",
+    "A laptop that really sleeps. The machines were frozen by a signal",
+    "Missed signs, Ctrl-C, an agent that uses the terminal, and an agent that has to be ended by force. They were tested on one Linux machine",
+    "macOS"
+  ],
+  "limits": [
+    "A stuck agent keeps its task until somebody closes it",
+    "A launcher killed by force leaves its agent working without signs",
+    "A review has to run inside the launched command, or end within an hour of its last sign of life",
+    "Agents in an editor window or in Claude's cloud can't use it",
+    "All agents' clones have to fetch from and push to one and the same repo",
+    "The commands need Git 2.29 or newer, and the time from github.com"
+  ],
+  "known_bugs": [
+    {
+      "id": "bug-1",
+      "in": "warpurse/run.py",
+      "what": "An agent that suspends only itself leaves the launcher sending signs, so it keeps its task",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-2",
+      "in": "warpurse/run.py",
+      "what": "When the launcher stops an agent, a process that the agent starts while it handles SIGTERM is left running if the agent then ends",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-3",
+      "in": "warpurse/run.py",
+      "what": "With stderr closed, the launcher exits with 1 and not 3 after a lost task. The agent is still stopped",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-4",
+      "in": "warpurse/run.py",
+      "what": "The interval doesn't count the time a machine sleeps, so repeated naps can add up to a missed hour",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-5",
+      "in": "warpurse/run.py",
+      "what": "With an empty entry in PYTHONPATH and a file in the agent's folder named like a Python module, the launcher doesn't start",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-6",
+      "in": "warpurse/run.py",
+      "what": "An agent ended by force may leave the terminal in raw mode. Suspected, not reproduced",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-7",
+      "in": "warpurse/__main__.py",
+      "what": "Twelve claims at once caused 90 rejected pushes. One agent needed 17 retries and 52 of its 90 seconds, so with more agents at once a claim could give up",
+      "caused_by": "Older"
+    },
+    {
+      "id": "bug-8",
+      "in": "specs/epic-3/tasks.md",
+      "what": "It says a live agent can miss three signs in a row. Two are safe: after three, another agent can take the task just before the next sign",
+      "caused_by": "Older"
+    },
+    {
+      "id": "bug-9",
+      "in": "tests/test_run.py",
+      "what": "It doesn't cover a late sign after waking, a separate sender that outlives a freeze, a relative --records, signals before the start, nohup, a command that can't start, a sign that Ctrl-C reaches, the 120-second stop and four of the fixed bugs. A broken pipe stops the whole test, and under nohup case F fails",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-10",
+      "in": "tests/test_hour.py and proof/hour.py on the branch claude/project-thread-lvg07t",
+      "what": "The test doesn't catch hidden changed or removed files, a missing or masked command, or a fixed finish code, and it doesn't cover the two early stops. A git call over 120 seconds ends that machine's part, and if machine 0 crashes the others play on",
+      "caused_by": "This epic"
+    }
+  ],
+  "known_bugs_note": "New or named in this epic. The result files of epics 2 to 6 describe the others"
+}
