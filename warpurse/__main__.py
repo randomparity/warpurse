@@ -22,8 +22,10 @@ SILENT = 60 * 60  # seconds without a sign of life, after which another agent ma
 TIME = "%Y-%m-%dT%H:%M:%SZ"  # how every record gives its time, so times sort as text
 # So that no hook adds to a commit, and no colour hides what became of a push.
 SETTINGS = ("-c", "core.hooksPath=/dev/null", "-c", "color.push=false", "-c", "color.transport=false")
-# Any of these would send git to a folder other than the clone, or to other branches.
-STRAY = ("GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE")
+# Any of these would send git to a folder other than the clone, to other branches, or to another clone's settings.
+STRAY = ("GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+         "GIT_NAMESPACE", "GIT_CONFIG")
+NOTE = "refs/warpurse/main"  # where GitHub's main was at the last look, so git doesn't download it all again
 
 
 class GaveUp(Exception):
@@ -72,8 +74,8 @@ def git(folder, end, *args, put=None, **more):
     env = {name: value for name, value in os.environ.items() if name not in STRAY}
     env.update(more, LC_ALL="C", GIT_DIR=str(folder / ".git"), GIT_WORK_TREE=str(folder))  # or git may pick another
     child = subprocess.Popen(["git", *SETTINGS, *args], cwd=folder, env=env, stdin=subprocess.PIPE,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace",
-                             start_new_session=True)
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                             encoding=sys.getfilesystemencoding(), errors="surrogateescape")  # any byte comes back
     try:
         said, warned = child.communicate(put, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -88,17 +90,19 @@ def git(folder, end, *args, put=None, **more):
 def origin(args, end):
     """Return a new name for the clone's origin, and git settings that give it all of origin's own but those that move
     the clone's branches or choose what to push. They go in the environment, because others can read a command line."""
-    name, count = "warpurse-" + secrets.token_hex(8), os.environ.get("GIT_CONFIG_COUNT") or 0
-    kept = []
-    for entry in git(args.records, end, "config", "-z", "--get-regexp", r"^remote\.origin\.").split("\0")[:-1]:
+    name, kept = "warpurse-" + secrets.token_hex(8), {}
+    for entry in git(args.records, end, "config", "-z", "--list").split("\0")[:-1]:
         key, given, value = entry.partition("\n")
         word = key.removeprefix("remote.origin.")
-        if word not in ("fetch", "push", "mirror"):
-            kept.append(("remote.%s.%s" % (name, word), value if given else "true"))  # a word alone means true
-    settings = {"GIT_CONFIG_COUNT": str(int(count) + len(kept))}
-    for number, (key, value) in enumerate(kept, int(count)):
-        settings.update({"GIT_CONFIG_KEY_%d" % number: key, "GIT_CONFIG_VALUE_%d" % number: value})
-    return name, settings
+        if word != key and word not in ("fetch", "push", "mirror"):
+            kept.setdefault(word, []).append(value if given else "true")  # a word alone means true
+    if not {"url", "vcs"} & set(kept):  # git also knows an origin from the file .git/remotes/origin
+        kept["url"] = [git(args.records, end, "ls-remote", "--get-url", "origin")]
+    # This variable is how git hands on what -c gives it. Git before 2.31 knows no other that can hold settings.
+    settings = [os.environ.get("GIT_CONFIG_PARAMETERS", "")]
+    settings += ["'%s'" % ("remote.%s.%s=%s" % (name, word, value)).replace("'", "'\\''")
+                 for word, values in kept.items() for value in values]
+    return name, {"GIT_CONFIG_PARAMETERS": " ".join(settings).strip()}
 
 
 def look(args, end):
@@ -106,6 +110,10 @@ def look(args, end):
     github, settings = origin(args, end)
     git(args.records, end, "fetch", "-q", github, "refs/heads/main", **settings)
     main = git(args.records, end, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
+    try:
+        git(args.records, end, "update-ref", "--no-deref", NOTE, main)
+    except WentWrong:
+        pass  # the note only saves time
     task = "%s/%s/%s/" % (args.project, args.epic, args.task)
     paths = git(args.records, end, "ls-tree", "--name-only", main, "--", task).splitlines()
     return main, [path.removeprefix(task) for path in paths]
