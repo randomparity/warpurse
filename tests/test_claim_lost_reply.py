@@ -55,7 +55,8 @@ class LostReply(unittest.TestCase):
         self.git(folder, "init", "-q", str(seed))
         (seed / TASK).mkdir(parents=True)
         for name, text, ref in (("task.json", "{}\n", "refs/heads/main"),
-                                (OTHER, '{"at": "2026-12-28T12:00:00Z", "agent": "other"}\n', "refs/other/run")):
+                                (OTHER, time.strftime('{"at": "%Y-%m-%dT%H:%M:%SZ", "agent": "other"}\n',
+                                                      time.gmtime()), "refs/other/run")):
             (seed / TASK / name).write_text(text)
             self.git(seed, "add", "-A")
             self.git(seed, "commit", "-q", "-m", name)
