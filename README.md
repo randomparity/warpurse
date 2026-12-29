@@ -62,7 +62,7 @@ python3 WARPURSE/warpurse/run.py --records RECORDS --project my-project --epic e
 - **Codex, Bob and other agents** can't be started in an epic with a budget yet.
 - **A little too much:** an agent's last answer, or its subagents, can still take it past its amount.
 - **An agent that cheats:** the limit is for agents that go too far, not for ones that work against it.
-- **Your own time,** monthly limits for a project, and estimates from recent work.
+- **Your own time,** monthly limits for a project, estimates from recent work, a new plan when a task costs double, and a limit on tries. Every new try sets the amount aside again.
 
 ## What it needs
 
