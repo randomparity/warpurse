@@ -58,7 +58,7 @@ class Evidence:
         self.e = copy.deepcopy(found)
         self.rows, self.top = self.e["machines"] + self.e["later"], self.e["project"] + "/e1/"
         self.old = {task: re.search(self.top + task + "/claimed-(.*).json", "\n".join(self.e["before"]))[1]
-                    for task in ("silent", "done", *PAIRS)}
+                    for task in ("silent", "quiet", "done", *PAIRS)}
         self.end = "silent/ended-" + self.old["silent"]
         self.at = self.record(self.end)["at"]
         self.sign = next(path for path in self.e["before"] if "/silent/alive-" in path)[len(self.top):-5]
@@ -131,27 +131,32 @@ def failures(kept, lost):
     good, x = kept(), "e" * 16
     old, new, agents = good.old, "silent/claimed-" + good.new, [row["agent"] for row in good.rows]
     now, fresh = {"at": good.at}, {"at": stamp(seconds(good.at) - 3599)}
-    loser, over = {"at": good.at, "agent": "machine-%d" % (good.winner % 6 + 1)}, good.place(good.end)
+    rival, over = good.winner % 6 + 1, good.place(good.end)
+    loser = {"at": good.at, "agent": agents[rival - 1]}
     back, done, note = "silent/alive-%s-x" % old["silent"], "done/ended-" + old["done"], "quiet/claimed-" + x
 
-    yield 1, lost().drop("waking/ended-" + old["waking"]), "waking", "open claims"
+    for task in PAIRS:
+        yield 1, lost().drop("%s/ended-%s" % (task, old[task])), task, "open claims"
+    for task in "quiet", "done":
+        yield 1, kept().put({task + "/claimed-" + x: now, task + "/claimed-" + "f" * 16: now}), task, "open claims"
     second = kept().put({"silent/claimed-" + x: loser}, over + 1)
     yield 1, second.put({"silent/ended-" + x: now}), "silent", "open claims"
     yield 2, kept().put({back: now}, over + 1), back, "after it ended"
     yield 2, kept().put({"silent/alive-%s-x" % good.new: now}), good.new, "after it finished"
     yield 2, kept().put({done: now}), done, "after it finished"
     yield 3, kept().write(good.sign, fresh, "before", "after"), "silent", "60 minutes"
-    yield 3, kept().put({back: fresh}, over), "silent", "60 minutes"
+    yield 3, kept().put({note: now, "quiet/ended-" + old["quiet"]: now}), "quiet", "60 minutes"
     for n, name in ((good.winner, new), (15, "silent/finished-" + good.new), *(
             (PAIRS[task][0], good.added(task)[0]) for task in PAIRS)):
         yield 4, kept().drop(name), agents[n - 1], "isn't there"
     yield 4, kept().write(new, loser), agents[good.winner - 1], "holds"
     yield 4, kept().put({note: {"at": good.at, "agent": "machine-11"}}), note, "was added"
     yield 4, kept().put({good.added("waking")[0] + "x": now}), "waking/alive-", "was added"
-    for race, task in (kept, "silent"), (lost, "waking"):
+    for race, task in (kept, "silent"), (lost, "late"), (lost, "waking"):
+        place = race().place("%s/ended-%s" % (task, old[task]))
+        yield 3, race().put({"%s/alive-%s-x" % (task, old[task]): fresh}, place), task, "60 minutes"
         for order in 1, -1:
             split = race()
-            place = split.place("%s/ended-%s" % (task, old[task]))
             split.e["commits"][place:place + 1] = [
                 {"commit": "d" * 40, "changes": [change]} for change in split.e["commits"][place]["changes"][::order]]
             yield 5, split, task, "one commit"
@@ -173,9 +178,20 @@ def failures(kept, lost):
         yield 7, kept().says(n, 4, said), row["agent"], "exit code 4"
         yield 7, kept().says(n, 0, {}), row["agent"], "exit code 0"
         yield 7, kept().says(n, row["code"], said, "it was still running"), row["agent"], "still running"
+        yield 7, kept().says(n, None, {}, "it never reported"), row["agent"], "never reported"  # but it did start
         for word in "taken", "finished", "ended", "no":
             if n != good.winner and said != {"refused": word}:
                 yield 7, kept().says(n, 3, {"refused": word}), row["agent"], word
+    # A success where only a refusal is allowed fails, however good its records are.
+    for n, task in (11, "quiet"), (12, "done"), (16, "silent"):
+        end = {"quiet/ended-" + old["quiet"]: now} if n == 11 else {}
+        again = kept().put({task + "/claimed-" + x: {**now, "agent": agents[n - 1]}, **end})
+        yield 7, again.says(n, 0, {"claim": x}), agents[n - 1], "claim"
+    for n, word, name, more in ((13, "alive", back, {}),
+                                (14, "finished", "silent/finished-" + old["silent"], {"commit": "c" * 40})):
+        yield 7, kept().says(n, 0, {word: old["silent"]}).put({name: now | more}), agents[n - 1], word
+    second = kept().put({"silent/claimed-" + x: loser})  # after the winner finished, so it's never open beside it
+    yield 7, second.says(rival, 0, {"claim": x}), "silent", "machines"
     gone = kept()
     gone.rows[15].update(checks.absent(agents[15], "it never ran"))
     yield 7, gone, agents[15], "never ran"
