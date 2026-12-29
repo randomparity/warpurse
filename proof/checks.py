@@ -1,4 +1,5 @@
-"""Runs epic 2's race on GitHub and prints its evidence. proof/count.py does the counting.
+"""Runs epic 2's race, or epic 4's for a silent agent's task, on GitHub and prints its evidence. proof/count.py does
+the counting.
 
 Machine 0 leads and machines 1 to 8 race. The machines talk through the records repo with git, because the
 workflow's token gets few API requests.
@@ -22,7 +23,8 @@ from proof.github import SECRETS, Clone, clean, say
 from proof.probes import wait_for
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MODES = ("check-1",)
+MODES = ("check-1", "takeover")
+SILENT = "silentsilent"  # the token of the claim that has to end in the mode takeover
 LEAD = 60  # seconds from writing the start time to the start. At least 45, so that every machine sees it
 QUIET = 60  # seconds after the start before a machine writes its answer. At least 45, so it can't collide with a claim
 POLL = 5  # seconds between looks at the records repo
@@ -52,7 +54,7 @@ def command(agent, clone, task):
         os.killpg(child.pid, signal.SIGKILL)  # with whatever it started, which would keep the pipes open
         out, err = child.communicate()
         row["problem"] = "it was still running after %s seconds" % count.LIMIT
-    row.update(code=child.returncode, out=clean(out), err=clean(err))
+    row.update(ended=time.time(), code=child.returncode, out=clean(out), err=clean(err))
     say("$ warpurse " + " ".join(args))
     show(row)
     return row
@@ -64,10 +66,11 @@ def absent(agent, problem):
 
 
 def show(row, start=None):
-    began = row["started"]
-    say("%s: %s, exit code %s %s\nstdout:\n%s\nstderr:\n%s" % (
+    began, ended = row["started"], row.get("ended")
+    say("%s: %s%s, exit code %s %s\nstdout:\n%s\nstderr:\n%s" % (
         row["agent"], "never started the command" if began is None else "started the command at %s (%.3f)%s" % (
             stamp(began), began, "" if start is None else ", %.3f seconds after the shared start" % (began - start)),
+        "" if ended is None else ", ended at %s (%.3f)" % (stamp(ended), ended),
         row["code"], row["problem"], row["out"], row["err"]))
 
 
@@ -152,14 +155,18 @@ def race(m):
     return True
 
 
-def lead(m):
-    """Machine 0's part: the records, the start time, everyone's answers, and the evidence with the count."""
+def lead(m, silent=None):
+    """Machine 0's part: the records, the start time, everyone's answers, and the evidence with the count. In a race for
+    a silent agent's task, silent is the token of its claim."""
     project, names = "r%s-c1" % m.run, ["machine-%d" % n for n in range(1, count.MACHINES + 1)]
     task, claimed = project + "/e1/t1", [project + "/e1/t10", project + "/e10/t1", project + "-2/e1/t1"]
     if not wait_for(lambda: len(m.posted("ready")) >= count.MACHINES, 600, POLL):
         say("not every machine is ready, but the race starts anyway")
     records = {name + "/task.json": {} for name in (task, *claimed)}
     records.update({name + "/claimed-0123456789ab.json": {"at": stamp(), "agent": "earlier"} for name in claimed})
+    if silent:
+        records[task + "/claimed-%s.json" % silent] = {"at": stamp(time.time() - 120 * 60), "agent": "silent"}
+        records[task + "/alive-%s-1.json" % silent] = {"at": stamp(time.time() - 61 * 60)}
     m.add(records)
     before, start = m.sync(), int(time.time()) + LEAD + 1
     m.post("start/race", {"at": start, "task": task})
@@ -177,7 +184,8 @@ def lead(m):
             say("%s %s" % (path, text))
     say("=== every commit on the records' main, from before the race (%s) to after it (%s) ===" % (before, after))
     say(git("log", "-c", "--no-renames", "--reverse", "--name-status", "--format=%n%H %P %cI %s", before + ".." + after))
-    return verdict(rows, *count.count(rows, start, task, *files, count.history(git, before, after)))
+    return verdict(rows, *count.count(rows, start, task, *files, count.history(git, before, after), silent=silent,
+                                      commits=count.commits(git, before, after)))
 
 
 def verdict(rows, fails, excuses):
@@ -198,7 +206,8 @@ def main(number, mode):
         return True
     with tempfile.TemporaryDirectory() as folder:
         try:
-            return (race if number else lead)(Machine(folder, number))
+            m = Machine(folder, number)
+            return race(m) if number else lead(m, SILENT if mode == "takeover" else None)
         except Exception as error:
             say(traceback.format_exc())
             return False if number else verdict([], ["the race couldn't be finished: %s" % error], [])

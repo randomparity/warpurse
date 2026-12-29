@@ -1,15 +1,19 @@
-"""Counts one race to the finish line in specs/epic-2/plan.md, from collected evidence alone.
+"""Counts one race to the finish line in specs/epic-2/plan.md, or to the one in specs/epic-4/plan.md when the task had
+a silent claim, from collected evidence alone.
 
 It judges both the race on GitHub and the one in tests/test_claim_race.py.
 """
 
 from __future__ import annotations
 
+import calendar
 import json
 import re
+import time
 
 MACHINES = 8
 LIMIT = 100  # seconds a machine's command may take
+SILENCE = 60 * 60  # seconds without a sign of life before a claim may end
 
 
 def missing(row):
@@ -54,13 +58,49 @@ def files(git, commit, *folders):
 
 def history(git, before, after):
     """What each commit between two places of main did. A rename is a removal and an addition."""
-    lines = git("-c", "core.quotePath=false", "log", "-c", "--no-renames", "--name-status", "--format=",
-                before + ".." + after).splitlines()
     return {"kept": git("rev-list", "--count", after + ".." + before).strip() == "0",
-            "changes": [line.split("\t") for line in lines if line]}
+            "changes": sum(commits(git, before, after), [])}
 
 
-def count(machines, start, task, before, after, history, landed=None):
+def commits(git, before, after):
+    """The same changes, in a list for each commit."""
+    log = git("-c", "core.quotePath=false", "log", "-c", "--no-renames", "--name-status", "--format=%x00",
+              before + ".." + after)
+    return [[line.split("\t") for line in commit.splitlines() if line] for commit in log.split("\0")[1:]]
+
+
+def seconds(record):
+    """Return a record's time as a number, or nothing if it can't be read."""
+    try:
+        return calendar.timegm(time.strptime(record.get("at"), "%Y-%m-%dT%H:%M:%SZ"))
+    except (TypeError, ValueError):
+        return None
+
+
+def takeover(task, silent, winner, before, after, commits):
+    """Return what's wrong with how the winner's claim took over from the silent one."""
+    old, end, new = ("%s/%s-%s.json" % (task, *name) for name in (
+        ("claimed", silent), ("ended", silent), ("claimed", winner)))
+    if old not in before:
+        return ["there was no silent claim %s to take over" % old]
+    signs = [json_object(text) for path, text in before.items()
+             if path == old or path.startswith("%s/alive-%s-" % (task, silent))]
+    if None in map(seconds, signs):
+        return ["the silent agent's signs of life have a time that can't be read"]
+    last, fails = max(signs, key=seconds), []
+    if not any(sorted(commit) == sorted([["A", end], ["A", new]]) for commit in commits):
+        fails.append("no commit added %s and %s and nothing else" % (end, new))
+    ended = json_object(after.get(end, ""))
+    if (ended.get("by"), ended.get("silent_since")) != (winner, last["at"]):
+        fails.append("%s doesn't name %s and the last sign of life, %s: %s" % (end, winner, last["at"], ended))
+    for path in end, new:
+        at = seconds(json_object(after.get(path, "")))
+        if at is None or at - seconds(last) < SILENCE:
+            fails.append("%s isn't dated 60 minutes or more after the last sign of life, %s" % (path, last["at"]))
+    return fails
+
+
+def count(machines, start, task, before, after, history, landed=None, silent=None, commits=()):
     """Return the reasons the race fails, and the reasons it doesn't count. With neither, it passes.
 
     machines: a row for each, with its agent, code, out, err, started (None if its command never ran) and problem
@@ -68,6 +108,8 @@ def count(machines, start, task, before, after, history, landed=None):
     before, after: the files on main, by path. Only the toy project's are needed
     history:  what history() returns for the time between the two
     landed:   unrelated records that others added meanwhile, if it's known that nothing else may be there
+    silent:   the token of the claim that has to end, if the race was for a silent agent's task
+    commits:  what commits() returns for the time between the two. Only needed with silent
     """
     ran = [row for row in machines if row["started"] is not None]
     answers = [(row["agent"], *answer(row)) for row in ran]
@@ -87,6 +129,12 @@ def count(machines, start, task, before, after, history, landed=None):
         elif json_object(after[path]).get("agent") != agent:
             fails.append("%s was told it has the task, but %s holds %s" % (agent, path, after[path].strip()))
 
+    ends = set()
+    if silent:
+        ends = {"%s/ended-%s.json" % (task, silent)}
+        for token in [token for _, kind, token in answers if kind == "claim"]:
+            fails += takeover(task, silent, token, before, after, commits)
+
     # The history shows what was undone later, and the files show what a rewritten history hides.
     happened = {({"A": "added", "D": "removed"}.get("".join(set(letters)), "changed"), path)
                 for letters, path in history["changes"]}
@@ -94,7 +142,7 @@ def count(machines, start, task, before, after, history, landed=None):
     happened |= {("removed", path) for path in before if path not in after}
     happened |= {("changed", path) for path in before if after.get(path, before[path]) != before[path]}
     for what, path in sorted(happened):
-        allowed = path in (winners if landed is None else {*winners, *landed}) or (
+        allowed = path in {*winners, *ends, *(landed or ())} or (
             landed is None and not path.startswith(task.split("/")[0] + "/"))
         if what != "added":
             fails.append("%s was %s" % (path, what))
