@@ -1,12 +1,20 @@
-"""Starts an agent, and shows signs of life for its claim while the agent runs. The spec is in specs/epic-7/tasks.md."""
+"""Starts an agent, and shows signs of life for its claim while the agent runs. If the claim has an amount, it also
+holds the agent to it and writes down what the agent cost. The specs are in specs/epic-7/tasks.md and
+specs/epic-8/tasks.md."""
 
 import argparse
+import contextlib
+import decimal
 import json
+import math
 import os
 import pathlib
+import re
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -18,15 +26,19 @@ EVERY = 15 * 60  # seconds from the start of one sign of life to the start of th
 STUCK = 120  # seconds after which a sign without an answer is stopped
 GRACE = 30  # seconds that an agent gets to end by itself
 TICK = 0.2  # seconds between looks at what's running
+# Claude Code's options that would replace the limit or the output, add an earlier cost, or work on out of reach.
+BARRED = {"--max-budget-usd", "--output-format", "--input-format", "--resume", "-r", "--continue", "-c", "--from-pr",
+          "--teleport", "--bg", "--background", "--cloud", "--remote", "--environment"}
 
 
 class Sign:
-    """One run of the alive command. It's in a session of its own, because Ctrl-C in the terminal is for the agent."""
+    """One run of the alive command, or of another one for the claim. It's in a session of its own, because Ctrl-C in
+    the terminal is for the agent."""
 
-    def __init__(self, args):
+    def __init__(self, args, command="alive", *more):
         # With -I, no file where the agent works can take the place of a Python module.
-        words = [sys.executable, "-I", str(HERE / "__main__.py"), "alive", "--records", str(args.records),
-                 "--project", args.project, "--epic", args.epic, "--task", args.task, "--claim", args.claim]
+        words = [sys.executable, "-I", str(HERE / "__main__.py"), command, "--records", str(args.records),
+                 "--project", args.project, "--epic", args.epic, "--task", args.task, "--claim", args.claim, *more]
         self.end = time.monotonic() + STUCK
         try:
             self.child = subprocess.Popen(words, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -44,6 +56,12 @@ class Sign:
             return json.loads(self.child.stdout.read()) if self.child else {"error": "gave up"}
         except ValueError:
             return {"error": "gave up"}
+
+    def wait(self, asked=()):
+        """Wait for the command's answer and return it, or nothing if the launcher is asked to stop first."""
+        while (answer := self.answer()) is None and not asked:
+            time.sleep(TICK)
+        return answer
 
     def stop(self):
         if self.child:
@@ -91,6 +109,41 @@ def say(answer):
     print(json.dumps(answer), file=sys.stderr)
 
 
+def limit(agent, cents):
+    """Return the agent's command with nine tenths of the amount as its limit, or nothing if it can't be limited."""
+    program, *words = agent
+    most = cents * 9 // 10 if type(cents) is int else 0  # true isn't an amount
+    if most < 1 or os.path.basename(program) != "claude" or not {"-p", "--print"} & set(words):
+        return None
+    for word in words:
+        if word.split("=")[0] in BARRED or len(word) > 2 and re.match(r"-\w", word):  # -pc is -p and -c
+            return None
+    return [program, "--max-budget-usd", "%d.%02d" % divmod(most, 100), "--output-format", "json", *words]
+
+
+def show(output):
+    """Print what the agent wrote to this file, and return it."""
+    # This doesn't move the file's position, because a process that the agent left behind may still write there.
+    text = os.pread(output.fileno(), os.fstat(output.fileno()).st_size, 0)
+    with contextlib.suppress(OSError), open(1, "wb", closefd=False) as stdout:  # nobody may be reading any more
+        stdout.write(text)
+    return text
+
+
+def read_cost(text):
+    """Return the cost in Claude Code's output, in cents and rounded up, or nothing if there's none."""
+    try:
+        told = json.loads(text, parse_float=decimal.Decimal)  # as it's written, because 2.2 as a float makes 221 cents
+    except ValueError:
+        return None
+    if isinstance(told, list):
+        results = [message for message in told if isinstance(message, dict) and message.get("type") == "result"]
+        told = results[-1] if results else None
+    dollars = told.get("total_cost_usd") if isinstance(told, dict) else None
+    # NaN and Infinity are floats here, and true isn't a cost.
+    return math.ceil(dollars * 100) if type(dollars) in (int, decimal.Decimal) and dollars > 0 else None
+
+
 def launch(args):
     """Run the agent, and return the launcher's exit code."""
     asked = []  # the signals that asked the launcher to stop
@@ -100,38 +153,59 @@ def launch(args):
             signal.signal(what, lambda number, _: asked.append(number))
 
     last, sign = time.monotonic(), Sign(args)
-    while (answer := sign.answer()) is None and not asked:
-        time.sleep(TICK)
+    answer, command, output = sign.wait(asked), args.agent, None
+    if answer and "cents" in answer and not asked:
+        command = limit(args.agent, answer["cents"])
+        if not command:
+            say({"error": "can't limit this command"})
+            return 1
+        if not shutil.which(command[0]):
+            say({"error": "can't start the command"})
+            return 1
+        output = tempfile.TemporaryFile()  # a pipe would fill up, or stay open for a process that's left behind
+        sign = Sign(args, "start")
+        answer = sign.wait(asked)
     for what in signal.SIGINT, signal.SIGQUIT:  # from here on Ctrl-C and Ctrl-\ are for the agent
         if signal.getsignal(what) != signal.SIG_IGN:
             signal.signal(what, lambda *_: None)
     if asked:
         sign.stop()
         return 128 + asked[0]
-    if "alive" not in answer:
+    if "alive" not in answer and "started" not in answer:
         say(answer)
         return 3 if "refused" in answer else 1
     try:
-        agent = subprocess.Popen(args.agent, close_fds=False)  # it may have been given open files
+        agent = subprocess.Popen(command, stdout=output, close_fds=False)  # it may have been given open files
     except OSError:
         say({"error": "can't start the command"})
         return 1
 
     sign = refused = None
+    stopped = False
     while agent.poll() is None:
         if asked:
             stop(agent)
+            stopped = True
         elif sign and (answer := sign.answer()):
             sign, refused = None, answer.get("refused")
             if refused == "ended":
                 stop(agent)
+                if output:
+                    show(output)
                 say(answer)
                 return 3
         elif not sign and not refused and time.monotonic() >= last + EVERY:
             last, sign = time.monotonic(), Sign(args)
         time.sleep(TICK)
-    while sign and sign.answer() is None:
-        time.sleep(TICK)
+    text = show(output) if output else None
+    if sign:
+        sign.wait()
+    if output and not stopped:
+        cents = read_cost(text)
+        answer = Sign(args, "spent", "--cents", str(cents)).wait() if cents else {
+            "error": "no cost, so the whole amount stays charged"}
+        if "spent" not in answer:
+            say(answer)
     return agent.returncode if agent.returncode >= 0 else 128 - agent.returncode
 
 
