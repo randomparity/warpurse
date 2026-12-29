@@ -1,0 +1,55 @@
+{
+  "epic": "epic-5",
+  "title": "Three takeover races",
+  "outcome": "When an agent has been silent for 60 minutes, exactly one other agent gets its task.",
+  "status": "met",
+  "closed_on": "2026-12-29",
+  "replaces": "epic-4",
+  "code": {
+    "branch": "claude/project-thread-lvg07t",
+    "commit": "631e8c4664b882b035135653d3e22905c4046c2f",
+    "on_main": false,
+    "note": "No code reached main. Moving the commands there is a separate decision for the owner."
+  },
+  "finish_line": [
+    {
+      "race": 1,
+      "result": "passed",
+      "run": "https://github.com/randomparity/warpurse-scratch/actions/runs/52513807272"
+    },
+    {
+      "race": 2,
+      "result": "passed",
+      "run": "https://github.com/randomparity/warpurse-scratch/actions/runs/52514364973"
+    },
+    {
+      "race": 3,
+      "result": "passed",
+      "run": "https://github.com/randomparity/warpurse-scratch/actions/runs/52514921650"
+    }
+  ],
+  "counted_by": "A judge who built nothing, from every machine's own log and not from the program's verdict",
+  "proven_on_github": [
+    "Eight agents went for one silent agent's task in the same second, by their own clocks, and exactly one got it, three times in a row",
+    "In an ordinary clone, claim reaches GitHub the way epic 4 built it"
+  ],
+  "unproven_on_github": [
+    "That claim goes by GitHub's clock and not the machine's own. It ran with it, but the log can't show which one it read",
+    "A claim that isn't silent yet is left alone",
+    "alive, finish, and the refusal of a finished task",
+    "The old agent acts in the same second as a takeover",
+    "Unusual Git settings, unpushed work and lost replies",
+    "Clones that push to different addresses. Two of them can both be told that they have the task",
+    "Main's own claim, since pull requests 2 and 3",
+    "A real hour of silence. The races planted records with old dates"
+  ],
+  "limits": [
+    "The races ran on GitHub's own machines and a scratch repo",
+    "Nothing calls alive yet, so an agent that works for over an hour can lose its task to a takeover. The commands aren't ready for a real project"
+  ],
+  "before_the_commands_reach_main": [
+    "Epic 4's bug-1: with origin in the old file .git/remotes/origin and two different address shortcuts, two agents can both be told that they have one task. Main's claim gets this right"
+  ],
+  "known_bugs": [],
+  "known_bugs_note": "Empty because the races turned up no new bug, not because none are open. leftovers.md covers the bugs from earlier epics, many only by epic and number. The result files of epics 2 to 4 describe those"
+}
