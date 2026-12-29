@@ -1,0 +1,480 @@
+{
+  "epic": "epic-3",
+  "title": "Claims that end",
+  "outcome": "A finished task closes for good, and an agent that's silent for 60 minutes loses its task to exactly one other agent.",
+  "status": "missed",
+  "closed_on": "2026-12-29",
+  "closed_by": "owner",
+  "replaces": null,
+  "takes_up": "epic-1 check 3",
+  "report": "report.md",
+  "code": {
+    "branch": "claude/project-thread-lvg07t",
+    "commit": "8354872",
+    "commands_at": "c11b981",
+    "on_main": false
+  },
+  "status_words": {
+    "proven": "It ran on GitHub and gave the right result",
+    "unproven": "It exists, but hasn't run on GitHub. A judge's approval on one machine doesn't change that",
+    "not started": "It doesn't exist"
+  },
+  "finish_line": [
+    {
+      "part": 1,
+      "what": "Six machines claim a silent task. One gets it, five are told taken, and the end and the new claim arrive in one commit",
+      "result": "not reached"
+    },
+    {
+      "part": 2,
+      "what": "The old agent finishes while another claims. Exactly one of them succeeds",
+      "result": "not reached"
+    },
+    {
+      "part": 3,
+      "what": "The old agent says it's alive while another claims. Exactly one of them succeeds",
+      "result": "not reached"
+    },
+    {
+      "part": 4,
+      "what": "A claim with a sign of life 50 minutes ago isn't taken over",
+      "result": "not reached"
+    },
+    {
+      "part": 5,
+      "what": "A finished task can't be claimed",
+      "result": "not reached"
+    },
+    {
+      "part": 6,
+      "what": "Afterwards the old agent is told ended twice, the new agent finishes, and one more claim is told finished",
+      "result": "not reached"
+    },
+    {
+      "part": 7,
+      "what": "One unchanged version passes the whole race three times in a row on GitHub",
+      "result": "not reached"
+    }
+  ],
+  "finish_line_note": "No race for this epic ran on GitHub",
+  "tries": [
+    {
+      "task": 1,
+      "test": "approved on the first try (8ab4e83)",
+      "change": "approved on the first try (78f2f13)"
+    },
+    {
+      "task": 2,
+      "test": "approved on the first try (448773a)",
+      "change": "approved on the first try (09d1621)"
+    },
+    {
+      "task": 3,
+      "test": "approved on the first try (9fc4ed4)",
+      "change": "approved on the first try (56e40bc)"
+    },
+    {
+      "task": 4,
+      "test": "approved on the first try (ccf5809)",
+      "change": "approved on the first try (c11b981)"
+    },
+    {
+      "task": 5,
+      "test": "refused twice (7948a62, 8354872). The second gap was in the first version too, and the first judge missed it",
+      "change": "not started"
+    },
+    {
+      "task": "final proof",
+      "test": "none planned",
+      "change": "not started"
+    }
+  ],
+  "leftovers": [
+    {
+      "id": "github-clock",
+      "what": "GitHub's own machines can read GitHub's time at https://github.com/robots.txt?WORD, with a new random WORD each time",
+      "where": [
+        "proof/run.py",
+        "specs/epic-3/tasks.md"
+      ],
+      "status": "proven",
+      "evidence": [
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52399074117",
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52399248023"
+      ],
+      "limits": "Without WORD the answer comes from a cache and was up to 13 seconds old. Only the reading is proven, by a small mode of the race program. The commands that use it haven't run on GitHub. The cloud sessions that built this can't see the time, because their network removes it"
+    },
+    {
+      "id": "folder-fix",
+      "what": "claim leaves the clone's own branches, staged changes and files alone",
+      "where": [
+        "warpurse/__main__.py",
+        "tests/test_claim_folder.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "8ab4e83",
+        "78f2f13"
+      ],
+      "evidence": "Approved by a judge on one machine. It has never run on GitHub",
+      "limits": "Known bug-1 is a setup where it still moves a branch. Epic 2's races on GitHub used the version before this fix",
+      "note": "For this report, both commits were applied to main alone, without conflicts, and the four claim tests passed on one machine"
+    },
+    {
+      "id": "alive",
+      "what": "The alive command, and GitHub's time in every record",
+      "where": [
+        "warpurse/__main__.py",
+        "tests/test_alive.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "448773a",
+        "09d1621"
+      ],
+      "evidence": "Approved by a judge on one machine. It has never run on GitHub",
+      "limits": "Nothing calls it every 15 minutes yet"
+    },
+    {
+      "id": "finish",
+      "what": "The finish command, and claim's refusal finished",
+      "where": [
+        "warpurse/__main__.py",
+        "tests/test_finish.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "9fc4ed4",
+        "56e40bc"
+      ],
+      "evidence": "Approved by a judge on one machine. It has never run on GitHub",
+      "limits": "It closes the task but moves no code"
+    },
+    {
+      "id": "takeover",
+      "what": "claim ends a silent claim and takes its task in one commit",
+      "where": [
+        "warpurse/__main__.py",
+        "tests/test_takeover.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "ccf5809",
+        "c11b981"
+      ],
+      "evidence": "Approved by a judge on one machine. It has never run on GitHub. There, 1,760 runs on 440 random mixes of records matched the spec's tables",
+      "limits": "No real hour has passed in any test. Takeovers aren't counted as tries, and nothing is charged"
+    },
+    {
+      "id": "command-spec",
+      "what": "The records and the answer tables of the three commands",
+      "where": [
+        "specs/epic-3/tasks.md"
+      ],
+      "status": "unproven",
+      "evidence": "Four tasks were built to it, each approved on the first try, on one machine"
+    },
+    {
+      "id": "race-test",
+      "what": "The test for the race on GitHub and its counter",
+      "where": [
+        "tests/test_race_ending.py"
+      ],
+      "status": "unproven",
+      "commits": [
+        "7948a62",
+        "8354872"
+      ],
+      "evidence": "Refused twice by a judge. See the open gaps"
+    },
+    {
+      "id": "race-program",
+      "what": "The mode ending of the race program, and its counter",
+      "status": "not started"
+    },
+    {
+      "id": "final-proof",
+      "what": "Three races in a row on GitHub",
+      "status": "not started"
+    }
+  ],
+  "open_gaps": [
+    {
+      "id": "gap-1",
+      "in": "race-test",
+      "judge": "held the task",
+      "what": "When machine 8 or 10 gets the task, any failure from machine 7 or 9 passes, though only ended is allowed",
+      "smallest_change": "Try every row's wrong answers on both evidences, kept and lost. The judge tried this change, and it works"
+    },
+    {
+      "id": "gap-2",
+      "in": "race-test",
+      "judge": "filed",
+      "what": "A success for the wrong claim, or of the wrong kind, passes for machines 7 and 9 and the new agent"
+    },
+    {
+      "id": "gap-3",
+      "in": "race-test",
+      "judge": "filed",
+      "what": "It passes when either of the old agent's two later commands never ran"
+    },
+    {
+      "id": "gap-4",
+      "in": "race-test",
+      "judge": "filed",
+      "what": "A takeover of late or waking without its new claim's record passes"
+    },
+    {
+      "id": "gap-5",
+      "in": "race-test",
+      "judge": "filed",
+      "what": "A file that turns into a link passes"
+    },
+    {
+      "id": "gap-6",
+      "in": "race-test",
+      "judge": "filed",
+      "what": "A machine that ran but couldn't report is shown as one that never started"
+    },
+    {
+      "id": "gap-7",
+      "in": "race-test",
+      "judge": "filed",
+      "what": "If machines 1 to 6 all come late, a race in which every command was right can fail. The spec doesn't say what should happen"
+    },
+    {
+      "id": "gap-8",
+      "in": "race-test",
+      "judge": "filed",
+      "what": "The test requires certain words in the counter's reasons, and its opening text doesn't say so"
+    }
+  ],
+  "epic_2_bugs": {
+    "fixed_only_on_the_branch": [
+      {
+        "id": "bug-1",
+        "what": "A leftover index.lock stops the command",
+        "fixed_by": "78f2f13",
+        "on_main": "still there"
+      },
+      {
+        "id": "bug-3",
+        "what": "A folder whose .git points at another project's can lose unpushed work: the claim moves that project's branch and drops its staged changes",
+        "fixed_by": "78f2f13",
+        "on_main": "still there, and the most serious one"
+      },
+      {
+        "id": "bug-5",
+        "what": "A sparse clone can answer no such task for a task that exists",
+        "fixed_by": "78f2f13",
+        "on_main": "still there"
+      }
+    ],
+    "not_fixed_anywhere": [
+      "bug-2",
+      "bug-4",
+      "bug-6",
+      "bug-7",
+      "bug-8",
+      "bug-9",
+      "bug-10"
+    ],
+    "note": "Task 5 was to handle bug-7 in the new race's counter, which was never built. ../epic-2/result.json describes them all"
+  },
+  "known_bugs": [
+    {
+      "id": "bug-1",
+      "in": "warpurse/__main__.py",
+      "what": "In a clone with the fetch setting +refs/heads/*:refs/heads/* and another branch checked out, a command moves local main off its unpushed commit. The reflog still has the commit",
+      "found_in": [
+        "task-1"
+      ],
+      "also_on_main": true,
+      "note": "The same harm as epic 2's bug-3, in a rarer setup. Shown again on both versions for this report"
+    },
+    {
+      "id": "bug-2",
+      "in": "warpurse/__main__.py",
+      "what": "A leftover refs/remotes/origin/main.lock ends in gave up after 90 seconds once main has moved",
+      "found_in": [
+        "task-1"
+      ],
+      "also_on_main": true
+    },
+    {
+      "id": "bug-3",
+      "in": "warpurse/__main__.py",
+      "what": "With push.followTags set, a command also pushes a local annotated tag",
+      "found_in": [
+        "task-1",
+        "task-4"
+      ],
+      "also_on_main": true
+    },
+    {
+      "id": "bug-4",
+      "in": "warpurse/__main__.py",
+      "what": "A clone with remote.origin.mirror set always ends in gave up",
+      "found_in": [
+        "task-4"
+      ],
+      "also_on_main": true
+    },
+    {
+      "id": "bug-5",
+      "in": "warpurse/__main__.py",
+      "what": "A clock that sends its answer a little at a time keeps a command running past 90 seconds. Nothing is added",
+      "found_in": [
+        "task-2",
+        "task-3"
+      ],
+      "also_on_main": false
+    },
+    {
+      "id": "bug-6",
+      "in": "warpurse/__main__.py",
+      "what": "finish crashes without an answer on a finished record of 100,000 opening brackets, which the commands never write. Task 4's change fixed the other records that aren't JSON objects",
+      "found_in": [
+        "task-3",
+        "task-4"
+      ],
+      "also_on_main": false
+    },
+    {
+      "id": "bug-7",
+      "in": "warpurse/__main__.py",
+      "what": "A run that sleeps for about two hours in the middle of a claim can rewrite its own claimed record. No task gets two open claims",
+      "found_in": [
+        "task-4"
+      ],
+      "also_on_main": false
+    },
+    {
+      "id": "bug-8",
+      "in": "warpurse/__main__.py",
+      "what": "Every sign of life slows a takeover: 1,000 took 26 seconds, so it would give up at about 3,500",
+      "found_in": [
+        "task-4"
+      ],
+      "also_on_main": false
+    },
+    {
+      "id": "bug-9",
+      "in": "tests/test_claim_folder.py",
+      "what": "A version that moves the branch only when nothing is uncommitted passes, and so does a merge after the push",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-10",
+      "in": "tests/test_claim_folder.py",
+      "what": "A version that deletes index.lock passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-11",
+      "in": "tests/test_claim_folder.py",
+      "what": "A version that looks for the task in the clone's own HEAD or index passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-12",
+      "in": "tests/test_claim_folder.py",
+      "what": "A version that stashes and restores passes. Killed in between, it leaves the work stashed",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-13",
+      "in": "tests/test_claim_folder.py",
+      "what": "Case C also goes through a symlink, which the spec doesn't mention",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-14",
+      "in": [
+        "tests/test_alive.py",
+        "tests/test_finish.py"
+      ],
+      "what": "A version that asks the same address for the time twice passes: in claim only, or in finish",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-15",
+      "in": [
+        "tests/test_alive.py",
+        "tests/test_finish.py",
+        "tests/test_takeover.py"
+      ],
+      "what": "The machine's own time can be used without being caught: when the clock refuses the connection or gives no date, in finish when the clock fails, and in a takeover when one request fails and the next works",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-16",
+      "in": "tests/test_alive.py",
+      "what": "A version of alive that says ended because another claim of the task ended passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-17",
+      "in": "tests/test_alive.py",
+      "what": "A version of alive that says finished because another claim is finished passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-18",
+      "in": "tests/test_alive.py",
+      "what": "A version of alive that says ended after any push turned away passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-19",
+      "in": [
+        "tests/test_finish.py",
+        "tests/test_takeover.py"
+      ],
+      "what": "A version that looks again and then forces its retry passes for finish, and about half the time for a takeover. It could erase another record. For claim, tests/test_claim_race.py catches it",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-20",
+      "in": "tests/test_finish.py",
+      "what": "A version of finish that resets the clone passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-21",
+      "in": "tests/test_finish.py",
+      "what": "A malformed time in the finished record passes, because times are compared as text",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-22",
+      "in": "tests/test_takeover.py",
+      "what": "A version that counts a finish in a task whose name starts the same, or in another epic, passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-23",
+      "in": "tests/test_takeover.py",
+      "what": "A version that ends a claim whose time can't be read passes",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-24",
+      "in": "tests/test_takeover.py",
+      "what": "Exactly 60 minutes isn't tried",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-25",
+      "in": "tests/test_takeover.py",
+      "what": "Two open claims, one of them silent, aren't tried. The commands never make two",
+      "kind": "gap in the test"
+    },
+    {
+      "id": "bug-26",
+      "in": "tests/test_takeover.py",
+      "what": "An extra branch that holds only the takeover's commit isn't noticed",
+      "kind": "gap in the test"
+    }
+  ]
+}
