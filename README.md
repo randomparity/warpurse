@@ -5,11 +5,12 @@ The [Warpurse charter](CHARTER.md) sets out its goal and its rules.
 
 ## Commands
 
-What they do and answer is in [their spec](specs/epic-3/tasks.md).
+What they do and answer is in [their spec](specs/epic-3/tasks.md), and what a budget adds is in [another one](specs/epic-8/tasks.md).
 
 - `claim` takes a task for one agent. A claim that is silent for 60 minutes can be taken by another agent.
 - `alive` shows that the agent is still working on its task.
 - `finish` ends the task for good.
+- `start` and `spent` are for an epic with a budget. The launcher below calls them, so that a claim starts one agent only and its cost is written down.
 
 ## Start an agent
 
@@ -23,14 +24,45 @@ python3 WARPURSE/warpurse/run.py --records RECORDS --project my-project --epic e
 
 When the agent ends, crashes or goes down with its machine, the signs stop, and another agent can take the task an hour after the last one. If the task was taken, the launcher stops the agent.
 
+## Give an epic a budget
+
+An epic's budget and the amount for one claim of a task are files in the records repo, in whole cents. Add them before the epic's first claim. In this example the epic gets 20 dollars, and each claim of its task sets 5 aside:
+
+```
+cd RECORDS
+git pull origin main
+mkdir -p my-project/e1/t1
+echo '{"cents": 2000}' > my-project/e1/epic.json
+echo '{"cents": 500}' > my-project/e1/t1/task.json
+git add my-project
+git commit -m "Give e1 a budget"
+git push origin HEAD:main
+
+cd ~/my-project
+python3 WARPURSE/warpurse/__main__.py claim --records RECORDS --project my-project --epic e1 --task t1 --agent laptop
+python3 WARPURSE/warpurse/run.py --records RECORDS --project my-project --epic e1 --task t1 --claim TOKEN -- claude -p "Do the task, and commit often"
+```
+
+- **The claim** is refused with `budget` if its amount no longer fits.
+- **The launcher** gives the agent nine tenths of the amount as its limit, and writes down the cost that the agent reports. The rest is free for the next claim. Without a cost, for example after a crash, the whole amount stays charged. If you know the cost, you can write it down with `spent`.
+- **The agent** has to be Claude Code 2.1.217 or newer, started as `claude` with `-p`. [Some of its options are barred](specs/epic-8/tasks.md#task-2-the-launcher), such as `--resume` and `--output-format`.
+- **Its output** becomes JSON, and appears only when it ends.
+- **At its limit** it stops where it is, and can leave work uncommitted. So agents should commit often.
+
 ## What isn't covered
 
-- **A stuck agent** keeps its task until somebody closes it.
+- **A stuck agent** keeps its task, and its amount, until somebody closes it.
 - **A launcher killed by force** leaves its agent working without signs.
 - **A review** has to run inside the launched command, or end within an hour of its last sign of life.
 - **Agents in an editor window or in Claude's cloud** can't use this. The first have no command that ends with the work, and the second can't read GitHub's time.
 - **Forks:** all agents' clones have to fetch from and push to one and the same repo. Otherwise two agents can get one task.
-- **By hand:** adding a task to the records, and holding to a budget.
+- **By hand:** adding a task to the records.
+- **A claim made before its epic had a budget,** or with an older version of Warpurse, isn't limited. After it, every claim in that epic answers `unreadable budget` until you add the amount to that claim's record.
+- **An agent started without the launcher** isn't limited, and its cost isn't written down.
+- **Codex, Bob and other agents** can't be started in an epic with a budget yet.
+- **A little too much:** an agent's last answer, or its subagents, can still take it past its amount.
+- **An agent that cheats:** the limit is for agents that go too far, not for ones that work against it.
+- **Your own time,** monthly limits for a project, and estimates from recent work.
 
 ## What it needs
 
