@@ -80,7 +80,8 @@ def push(args, end, main, file, record):
         git(args.records, end, "update-index", "--add", "--cacheinfo", "100644,%s,%s/%s" % (blob, task, file), **index)
         tree = git(args.records, end, "write-tree", **index)
     commit = git(args.records, end, "commit-tree", "-p", main, "-m", "%s %s" % (args.command, task), tree)
-    git(args.records, end, "push", "origin", commit + ":refs/heads/main")
+    # The clone's settings can make git push its tags too, or push nothing and still report success.
+    git(args.records, end, "push", "--no-follow-tags", "--no-recurse-submodules", "origin", commit + ":refs/heads/main")
 
 
 def look_and_push(args, token, end):
