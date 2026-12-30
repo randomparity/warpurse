@@ -14,15 +14,17 @@ What they do and answer is in [their spec](specs/epic-3/tasks.md), and what a bu
 
 ## Start an agent
 
-[`warpurse/run.py`](warpurse/run.py) starts an agent and shows a sign of life every 15 minutes for as long as it runs. Claim the task first, then start the agent from its own project's folder. This example uses Claude Code. `WARPURSE` is a clone of this repo, `RECORDS` is a clone of the records repo, and `TOKEN` is the word that `claim` prints after `"claim"`:
+[`warpurse/run.py`](warpurse/run.py) starts an agent and shows a sign of life every 15 minutes for as long as it runs. Claim the task first, then start the agent from its own project's folder. This example uses Claude Code. `WARPURSE` is a clone of this repo, `RECORDS` is a clone of the records repo, and `TOKEN` is the word that `claim` prints after `"claim"`. With `-I`, no file in your project can take the place of a Python module:
 
 ```
 cd ~/my-project
-python3 WARPURSE/warpurse/__main__.py claim --records RECORDS --project my-project --epic e1 --task t1 --agent laptop
-python3 WARPURSE/warpurse/run.py --records RECORDS --project my-project --epic e1 --task t1 --claim TOKEN -- claude -p "Do the task"
+python3 -I WARPURSE/warpurse/__main__.py claim --records RECORDS --project my-project --epic e1 --task t1 --agent laptop
+python3 -I WARPURSE/warpurse/run.py --records RECORDS --project my-project --epic e1 --task t1 --claim TOKEN -- claude -p "Do the task"
 ```
 
 When the agent ends, crashes or goes down with its machine, the signs stop, and another agent can take the task an hour after the last one. If the task was taken, the launcher stops the agent.
+
+Keep the records clone for Warpurse alone: a fresh `git clone` with Git's usual settings. Apart from adding tasks and budgets, don't work, fetch or commit in it while agents run. Git needs a name, an email and a way to push without asking.
 
 ## Give an epic a budget
 
@@ -39,8 +41,8 @@ git commit -m "Give e1 a budget"
 git push origin HEAD:main
 
 cd ~/my-project
-python3 WARPURSE/warpurse/__main__.py claim --records RECORDS --project my-project --epic e1 --task t1 --agent laptop
-python3 WARPURSE/warpurse/run.py --records RECORDS --project my-project --epic e1 --task t1 --claim TOKEN -- claude -p "Do the task, and commit often"
+python3 -I WARPURSE/warpurse/__main__.py claim --records RECORDS --project my-project --epic e1 --task t1 --agent laptop
+python3 -I WARPURSE/warpurse/run.py --records RECORDS --project my-project --epic e1 --task t1 --claim TOKEN -- claude -p "Do the task, and commit often"
 ```
 
 - **The claim** is refused with `budget` if its amount no longer fits.
@@ -48,6 +50,19 @@ python3 WARPURSE/warpurse/run.py --records RECORDS --project my-project --epic e
 - **The agent** has to be Claude Code 2.1.217 or newer, started as `claude` with `-p`. [Some of its options are barred](specs/epic-8/tasks.md#task-2-the-launcher), such as `--resume` and `--output-format`.
 - **Its output** becomes JSON, and appears only when it ends.
 - **At its limit** it stops where it is, and can leave work uncommitted. So agents should commit often.
+
+## When a run goes wrong
+
+- **The model refused before its first answer,** for example without a sign-in: nothing is charged. The task can be claimed again an hour after its last sign of life.
+- **The command had a mistyped option, or its prompt starts with a hyphen:** the whole amount can stay charged. If nothing was spent, write that down:
+
+  ```
+  python3 -I WARPURSE/warpurse/__main__.py spent --records RECORDS --project my-project --epic e1 --task t1 --claim TOKEN --cents 0
+  ```
+
+- **In an epic with a budget, don't start the launcher again for the same claim.** It's refused, and holds the task for longer. Claim the task again after the hour.
+
+Known bugs are [the open issues with the label `bug`](https://github.com/randomparity/warpurse/issues?q=is%3Aissue+is%3Aopen+label%3Abug).
 
 ## What isn't covered
 
@@ -66,4 +81,4 @@ python3 WARPURSE/warpurse/run.py --records RECORDS --project my-project --epic e
 
 ## What it needs
 
-Git 2.29 or newer, on Linux or macOS. It has only been tried on Linux. The commands read the time from github.com, and give up without it.
+Git 2.29 or newer, on Linux or macOS. It has been tried on Linux, and once on a Mac with one agent. The commands read the time from github.com, and give up without it.
