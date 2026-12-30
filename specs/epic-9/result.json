@@ -1,0 +1,89 @@
+{
+ "epic": "epic-9",
+ "title": "Bug clean-up",
+ "outcome": "Warpurse can be tried on a real project without a known bug that wastes its budget or loses an agent's task in ordinary use.",
+ "status": "met",
+ "closed_on": "2026-12-30",
+ "replaces": null,
+ "code": {
+  "on_main": true,
+  "merge": "30a024d1a1ad7e60f1262055bd7ba636c6977926",
+  "pull_request": "https://github.com/randomparity/warpurse/pull/18",
+  "files": {
+   "warpurse/__main__.py": "60fcfb2f481bf400a76c568aa0dceae2ba6337e0",
+   "warpurse/run.py": "217fd90b943bdf729e4557f17e5dafe4db48f312"
+  }
+ },
+ "finish_line": [
+  {
+   "part": 1,
+   "what": "The new test fails on the old launcher and passes on the new one, and the thirteen older test files pass unchanged",
+   "result": "met"
+  },
+  {
+   "part": 2,
+   "what": "Claude Code 2.1.358 is turned away in four ways before any answer, and 0 cents are written down each time. After two paid answers their cost is. After an answer that breaks off halfway, the whole amount stays charged",
+   "result": "met"
+  },
+  {
+   "part": 3,
+   "what": "Epic 8's run gives the same right answers again, rehearsed on one machine",
+   "result": "met"
+  },
+  {
+   "part": 4,
+   "what": "The launcher on main is the file that passed parts 1 to 3, and the claim commands are unchanged",
+   "result": "met"
+  },
+  {
+   "part": 5,
+   "what": "Every kept bug is an open issue with the label bug, fewer than 20, and the README links to them",
+   "result": "met"
+  }
+ ],
+ "counted_by": "A judge who built nothing saw parts 1 to 3 again before the pull request. The session that closed the epic checked parts 1, 4 and 5 on the merged main",
+ "tries": [
+  {
+   "task": 1,
+   "try": 1,
+   "result": "approved",
+   "commits": [
+    "9d32509",
+    "b61cc52",
+    "b8b4f25"
+   ]
+  },
+  {
+   "task": 2,
+   "try": 1,
+   "result": "approved",
+   "issues": "7 to 17"
+  }
+ ],
+ "proven_on_github": [],
+ "unproven": [
+  "The new launcher on GitHub's machines. The claim commands didn't change, so epics 6 to 8 still prove those",
+  "A laptop that really sleeps. The test moves a clock",
+  "A subscription's own usage limit. The proof used a key and the answer 429"
+ ],
+ "known_bugs": {
+  "issues_opened": [
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17
+  ],
+  "issues_closed": [],
+  "note": "Bugs live in this repo's issues from now on, with the label bug. bugs.md says what became of every earlier one"
+ },
+ "seen_and_dropped": [
+  "A cost too large or too small for a number, or JSON nested 200,000 deep, in the agent's output. Claude Code prints neither"
+ ]
+}
