@@ -29,6 +29,13 @@ TICK = 0.2  # seconds between looks at what's running
 # Claude Code's options that would replace the limit or the output, add an earlier cost, or work on out of reach.
 BARRED = {"--max-budget-usd", "--output-format", "--input-format", "--resume", "-r", "--continue", "-c", "--from-pr",
           "--teleport", "--bg", "--background", "--cloud", "--remote", "--environment"}
+# Claude Code's counts of what a run used.
+TOKENS = "input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"
+
+
+def clocks():
+    """Return the time by two clocks. The first stands still while the machine sleeps, and the second can be set."""
+    return time.monotonic(), time.time()
 
 
 class Sign:
@@ -136,12 +143,25 @@ def read_cost(text):
         told = json.loads(text, parse_float=decimal.Decimal)  # as it's written, because 2.2 as a float makes 221 cents
     except ValueError:
         return None
+    results = []
     if isinstance(told, list):
         results = [message for message in told if isinstance(message, dict) and message.get("type") == "result"]
         told = results[-1] if results else None
     dollars = told.get("total_cost_usd") if isinstance(told, dict) else None
-    # NaN and Infinity are floats here, and true isn't a cost.
-    return math.ceil(dollars * 100) if type(dollars) in (int, decimal.Decimal) and dollars > 0 else None
+    if type(dollars) not in (int, decimal.Decimal):  # NaN and Infinity are floats here, and true isn't a cost
+        return None
+    if dollars == 0:
+        return 0 if unanswered(told, results) else None
+    return math.ceil(dollars * 100) if dollars > 0 else None
+
+
+def unanswered(told, results):
+    """Whether no model answered, for example without a sign-in. A crash may report a cost of zero too, but not as a
+    success, and an answer that broke off halfway leaves tokens."""
+    usage = told.get("usage")
+    return (told.get("subtype") == "success" and told.get("modelUsage") == {} and isinstance(usage, dict)
+            and all(type(usage.get(kind)) is int and usage[kind] == 0 for kind in TOKENS)
+            and all(result.get("total_cost_usd") == 0 for result in results))
 
 
 def launch(args):
@@ -152,7 +172,7 @@ def launch(args):
         if what == signal.SIGTERM or signal.getsignal(what) != signal.SIG_IGN:
             signal.signal(what, lambda number, _: asked.append(number))
 
-    last, sign = time.monotonic(), Sign(args)
+    last, sign = clocks(), Sign(args)
     answer, command, output = sign.wait(asked), args.agent, None
     if answer and "cents" in answer and not asked:
         command = limit(args.agent, answer["cents"])
@@ -194,15 +214,15 @@ def launch(args):
                     show(output)
                 say(answer)
                 return 3
-        elif not sign and not refused and time.monotonic() >= last + EVERY:
-            last, sign = time.monotonic(), Sign(args)
+        elif not sign and not refused and any(now >= then + EVERY for now, then in zip(clocks(), last)):
+            last, sign = clocks(), Sign(args)
         time.sleep(TICK)
     text = show(output) if output else None
     if sign:
         sign.wait()
     if output and not stopped:
         cents = read_cost(text)
-        answer = Sign(args, "spent", "--cents", str(cents)).wait() if cents else {
+        answer = Sign(args, "spent", "--cents", str(cents)).wait() if cents is not None else {
             "error": "no cost, so the whole amount stays charged"}
         if "spent" not in answer:
             say(answer)

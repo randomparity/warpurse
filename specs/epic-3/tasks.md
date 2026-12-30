@@ -76,7 +76,7 @@ Any of them can also end with `{"error": "gave up", "claim": TOKEN}` and exit co
 - **A late push of code:** a lost agent can still push its own branch, and nothing here stops that. But only the commit in the finished record counts, and it can’t add one. The merging epic has to take that commit and no other.
 - **A finished task** can never be claimed again. So `finish` is called only once the work is approved. A change that turns out bad needs a new task, or a record that the merging epic defines.
 - **A claim whose command died after the push arrived** has no sign of life after its own time, so it can be taken over 60 minutes after it was made.
-- **Signs of life** come every 15 minutes, so a live agent can miss three in a row and keep its task. After `gave up`, it tries again at the next one.
+- **Signs of life** come every 15 minutes, so a live agent can miss two in a row and keep its task. After `gave up`, it tries again at the next one.
 
 ## Task 1: leave the clone’s own work alone
 
