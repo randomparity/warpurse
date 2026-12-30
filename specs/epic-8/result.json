@@ -1,0 +1,194 @@
+{
+  "epic": "epic-8",
+  "title": "Money",
+  "outcome": "In an epic with a budget, agents can't together be given more than the budget, and an agent that reaches its amount is stopped.",
+  "status": "met",
+  "closed_on": "2026-12-30",
+  "replaces": null,
+  "code": {
+    "on_main": true,
+    "merge": "9f65b6a664af967a419a7016dd5ec93f840faab1",
+    "pull_request": "https://github.com/randomparity/warpurse/pull/6",
+    "ran_as": "a0059c62a5f7fff13ba3b80a3a7ffec8f9fa0e3d",
+    "files": {
+      "warpurse/__main__.py": "60fcfb2f481bf400a76c568aa0dceae2ba6337e0",
+      "warpurse/run.py": "5448f3bf8b321fcaac1aa106084cdcff61b36e5e"
+    }
+  },
+  "finish_line": [
+    {
+      "part": 1,
+      "what": "Twelve machines on GitHub share one budget, with the real Claude Code and a stand-in for the model",
+      "result": "met",
+      "runs": [
+        "https://github.com/randomparity/warpurse-scratch/actions/runs/52639122237"
+      ]
+    },
+    {
+      "part": 2,
+      "what": "The owner's own Claude Code, signed in as usual, is stopped by a small amount on a toy task",
+      "result": "met"
+    },
+    {
+      "part": 3,
+      "what": "warpurse/__main__.py and warpurse/run.py on main are byte for byte the ones that passed both",
+      "result": "met"
+    },
+    {
+      "part": 4,
+      "what": "All test files of the commands pass on the merged main, the eleven older ones unchanged",
+      "result": "met"
+    },
+    {
+      "part": 5,
+      "what": "The README says how to give an epic a budget, and what isn't covered",
+      "result": "met"
+    }
+  ],
+  "counted_by": "A judge who built nothing counted the run on GitHub from every machine's own log. The session that closed the epic checked part 2 from the output that the owner sent, and parts 3 to 5 on the merged main",
+  "tries": [
+    {
+      "task": 1,
+      "try": 1,
+      "result": "approved",
+      "commits": [
+        "fe747af",
+        "742cd53",
+        "0a66d6c"
+      ]
+    },
+    {
+      "task": 2,
+      "try": 1,
+      "result": "refused",
+      "why": "One case of the new test failed by chance on a right launcher, when a sign of life landed during its takeover",
+      "commits": [
+        "1e51a44"
+      ]
+    },
+    {
+      "task": 2,
+      "try": 2,
+      "result": "approved",
+      "commits": [
+        "1e0440e",
+        "92202df",
+        "2cac824"
+      ]
+    },
+    {
+      "task": 3,
+      "try": 1,
+      "result": "refused",
+      "why": "The new test let a second round of claims without a shared start pass, and could fail on a busy machine",
+      "commits": [
+        "3bf2530",
+        "e388284"
+      ]
+    },
+    {
+      "task": 3,
+      "try": 2,
+      "result": "approved",
+      "commits": [
+        "c83046f",
+        "9380fcb",
+        "a0059c6"
+      ]
+    }
+  ],
+  "proven_on_github": [
+    "Twelve claims at the same moment with room for five: five got their task and seven were refused",
+    "An agent that never stops by itself was stopped by Claude Code's own limit, and its cost was written down",
+    "Two agents that finished early gave the rest of their amounts back. Two that were killed didn't",
+    "A second launcher for one claim was refused, and started no agent",
+    "Seven more claims at the same moment with room for one: exactly one got its task",
+    "A silent claim stays charged after its task is taken over"
+  ],
+  "proven_elsewhere": [
+    "One Mac, with a real model and a normal sign-in: the limit stopped the agent, the cost was written down rounded up to a cent, and the next claim was refused"
+  ],
+  "unproven_on_github": [
+    "A real model. Only a stand-in answered there",
+    "Subagents that still run when the limit is reached",
+    "A long task, with signs of life and a limit together. The tests cover that on one machine"
+  ],
+  "limits": [
+    "Only Claude Code 2.1.217 or newer, started with -p, can start in an epic with a budget",
+    "The cost is Claude Code's own estimate at list prices",
+    "The last answer of an agent, or its subagents, can take it past its amount",
+    "An agent that hangs without spending keeps its task and its amount until somebody closes it",
+    "A budget has to be there before the epic's first claim, and every machine needs this version",
+    "An agent started without the launcher isn't limited",
+    "The limit isn't made for an agent that works against it"
+  ],
+  "known_bugs": [
+    {
+      "id": "bug-1",
+      "in": "warpurse/run.py",
+      "what": "If claude is found but the system can't start it, that shows only after start was accepted. The amount stays charged and the claim can't be started again. From reading, not reproduced",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-2",
+      "in": "warpurse/run.py",
+      "what": "Options with which Claude Code ends at once without a cost, such as --version, are let through, and the whole amount stays charged",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-3",
+      "in": "warpurse/run.py",
+      "what": "The agent's output is printed before its cost is written down, so if nobody reads the output the cost waits, and is lost if the launcher is killed first",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-4",
+      "in": "warpurse/run.py",
+      "what": "A prompt that starts with a hyphen and a letter or digit is refused as can't limit this command, without saying why",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-5",
+      "in": "warpurse/run.py",
+      "what": "A process that the agent left behind can spoil the JSON if it writes between the agent's end and the read. The whole amount then stays charged",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-6",
+      "in": "warpurse/run.py",
+      "what": "A second launcher shows a sign of life before start refuses it, so a dead agent's task is held up to an hour longer",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-7",
+      "in": "warpurse/__main__.py",
+      "what": "claim starts one git process for each sign of life of its own task, so it gets slower as a task ages",
+      "caused_by": "Older"
+    },
+    {
+      "id": "bug-8",
+      "in": "warpurse/__main__.py",
+      "what": "Deeply nested JSON in a record would crash a command. Suspected, not reproduced",
+      "caused_by": "Older"
+    },
+    {
+      "id": "bug-9",
+      "in": "tests/test_money.py",
+      "what": "It doesn't try a claim with an unreadable amount and a known cost, or --cents in Python's looser forms",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-10",
+      "in": "tests/test_run_money.py",
+      "what": "Case A lets a launcher through that lingers after its agent's end, if it does so only with an amount",
+      "caused_by": "This epic"
+    },
+    {
+      "id": "bug-11",
+      "in": "tests/test_play_money.py and proof/ on the branch claude/project-thread-lvg07t",
+      "what": "The test doesn't catch a log that hides changed or removed records, and a missing address of the stand-in shows only after 400 seconds. One failed npm install means that the run doesn't count, and after a crash in step 1 machine 0 waits 20 minutes. The owner's command loses the output on Ctrl-C, and has no time limit",
+      "caused_by": "This epic"
+    }
+  ],
+  "known_bugs_note": "New or named in this epic. The result files of epics 2 to 7 describe the others"
+}
