@@ -60,7 +60,7 @@ python3 -I WARPURSE/warpurse/run.py --records RECORDS --project my-project --epi
   python3 -I WARPURSE/warpurse/__main__.py spent --records RECORDS --project my-project --epic e1 --task t1 --claim TOKEN --cents 0
   ```
 
-- **Don't start the launcher again for the same claim.** It's refused, and holds the task for longer. Claim the task again after the hour.
+- **In an epic with a budget, don't start the launcher again for the same claim.** It's refused, and holds the task for longer. Claim the task again after the hour.
 
 Known bugs are [the open issues with the label `bug`](https://github.com/randomparity/warpurse/issues?q=is%3Aissue+is%3Aopen+label%3Abug).
 
